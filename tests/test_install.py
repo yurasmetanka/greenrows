@@ -100,6 +100,16 @@ class Install(unittest.TestCase):
     def sbdir(self) -> Path:
         return self.unit / "mnt/app/greenrows"
 
+    def mounts(self) -> list[str]:
+        """the /mnt/app remounts so far (a card's own remount at insert is not one)"""
+        p = self.unit / "fakestate/mount.log"
+        return [ln for ln in (p.read_text() if p.exists() else "").splitlines() if ln.endswith("/mnt/app")]
+
+    def drop_page(self) -> None:
+        fakeunit.set_writable(self.unit / "mnt/app", True)
+        (self.unit / "mnt/app/eso/hmi/engdefs/GreenRows.esd").unlink()
+        fakeunit.set_writable(self.unit / "mnt/app", False)
+
     def log(self, slot: str = "sdb0") -> str:
         p = self.unit / "fs" / slot / "GREENROWS/install.log"
         return p.read_text() if p.exists() else ""
@@ -194,21 +204,49 @@ class Install(unittest.TestCase):
         self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), before)
 
     def test_the_same_card_puts_back_a_page_and_boot_line_a_software_update_took(self):
+        for i, sh in enumerate(SHELLS):
+            with self.subTest(shell=sh):
+                if i:
+                    self.fresh()
+                self.insert(self.card())
+                self.dlphi(shell=sh)
+                run_gr(self.unit, ["telnet", "on"], sh)
+                installed = fakeunit.snapshot(self.unit, skip=SKIP)
+                # a software update: stock lsd.sh, no page; greenrows' own tree and its saved switch stay
+                self.set_lsd(STOCK)
+                self.drop_page()
+                self.insert(self.card())
+                self.dlphi(shell=sh)
+                self.assertIn("putting back: the page the boot line", self.log())
+                self.assertIn("DONE: greenrows 1 repaired; boot hook: installed", self.log())
+                self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), installed)
+                self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
+                # only the page gone: only the page comes back
+                self.drop_page()
+                self.insert(self.card())
+                self.dlphi(shell=sh)
+                self.assertIn("putting back: the page\n", self.log())
+                self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), installed)
+
+    def test_an_installed_card_again_writes_nothing_not_even_a_log_line(self):
         self.insert(self.card())
         self.dlphi()
-        run_gr(self.unit, ["telnet", "on"])
-        installed = fakeunit.snapshot(self.unit, skip=SKIP)
-        # a software update: stock lsd.sh, no page; greenrows' own tree and its saved switch stay
-        self.set_lsd(STOCK)
-        fakeunit.set_writable(self.unit / "mnt/app", True)
-        (self.unit / "mnt/app/eso/hmi/engdefs/GreenRows.esd").unlink()
-        fakeunit.set_writable(self.unit / "mnt/app", False)
+        mounts = self.mounts()
+        self.assertTrue(mounts)   # the install's own remounts are seen
+        self.insert(self.card())   # a fresh copy of the card: no install.log on it
+        self.dlphi()
+        self.assertEqual((self.log(), self.mounts()), ("", mounts))
+        # nor when lsd.sh can't take the boot line: no retry at every insert
+        self.fresh()
+        self.set_lsd(STOCK.replace(ANCHOR, "# another train"))
         self.insert(self.card())
         self.dlphi()
-        self.assertIn("putting back: the page the boot line", self.log())
-        self.assertIn("DONE: greenrows 1 repaired; boot hook: installed", self.log())
-        self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), installed)
-        self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
+        self.assertIn("boot hook: not installed", self.log())
+        mounts = self.mounts()
+        self.assertTrue(mounts)   # the install's own remounts are seen
+        self.insert(self.card())   # a fresh copy of the card: no install.log on it
+        self.dlphi()
+        self.assertEqual((self.log(), self.mounts()), ("", mounts))
 
     def test_an_upgrade_keeps_an_installed_addon_the_new_card_lacks(self):
         self.insert(self.card())
@@ -224,10 +262,16 @@ class Install(unittest.TestCase):
         r = run_gr(self.unit, ["uninstall"])
         self.assertEqual(r.returncode, 1, r.stdout)   # still waits for the add-on
         self.assertIn("demo add-on", r.stdout.splitlines()[-1])
-        self.assertEqual(run_gr(self.unit, ["demo", "uninstall"]).returncode, 0)
+        # no row for it on this page: the rescue marker on this card (which lacks it) runs the unit's kept copy
+        self.insert(card_build(self.tmp / "c-nodemo", 2, extra=(HELLO,)), extra={"GREENROWS/uninstall-demo": ""})
+        self.dlphi()
+        rescue = (self.unit / "fs/sdb0/GREENROWS/rescue-demo.log").read_text()
+        self.assertIn("the unit kept it", rescue)
+        self.assertIn("rc=0", rescue)
+        self.assertFalse((self.unit / "mnt/app/eso/hmi/lsd/jars/demo.jar").exists())
+        self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
         self.assertEqual(run_gr(self.unit, ["uninstall"]).returncode, 0)
         self.assertEqual(self.lsd().read_text(), STOCK)
-        self.assertFalse((self.unit / "mnt/app/eso/hmi/lsd/jars/demo.jar").exists())
         # an add-on that is not installed is not kept
         self.fresh()
         self.insert(self.card())

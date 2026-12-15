@@ -20,6 +20,15 @@ if [ "`crc32 "$C/MANIFEST"`" != "$_mc" ]; then
     echo "REFUSED: card copy damaged: MANIFEST; nothing changed" >> "$OUT"
     exit 1
 fi
+# an add-on the unit kept at an upgrade from a card without it: its row's uninstall, from the unit's own copy
+# (checked when it was kept)
+if [ ! -f "$MC" ] && [ -f "$GR/modules/$MOD/module.conf" ] && [ "`conf_val "$GR/modules/$MOD/module.conf" kind`" = addon ]; then
+    echo "this card has no $MOD module; the unit kept it: its own uninstall" >> "$OUT"
+    $SH "$GR/greenrows.sh" "$MOD" uninstall >> "$OUT" 2>&1
+    echo "rc=$?" >> "$OUT"
+    done_marker
+    exit 0
+fi
 if [ ! -f "$MC" ] || [ "`conf_val "$MC" kind`" != addon ]; then
     echo "REFUSED: this card has no add-on module $MOD: nothing changed" >> "$OUT"
     exit 1

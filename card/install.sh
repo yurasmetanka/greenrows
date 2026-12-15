@@ -81,17 +81,50 @@ keep_addons() {
         _m=${_md##*/}
         [ -f "$_md/module.conf" ] && [ ! -d "$NEWSB/modules/$_m" ] || continue
         [ "`conf_val "$_md/module.conf" kind`" = addon ] || continue
-        case "`$SH "$_md/check" 2>/dev/null`" in installed*) ;; *) continue ;; esac
+        _co=`$SH "$_md/check" 2>/dev/null`
+        _cs=   # its state: the last non-empty line, as greenrows.sh reads it
+        while IFS= read -r _cl; do [ -n "$_cl" ] && _cs=$_cl; done <<GR_EOF
+$_co
+GR_EOF
+        case "$_cs" in installed*) ;; *) continue ;; esac
         cp -R "$_md" "$NEWSB/modules/$_m" && same_tree "$_md" "$NEWSB/modules/$_m" || fail "keep add-on $_m"
         _p=`conf_val "$_md/module.conf" pkg`
         if [ -n "$_p" ] && [ -d "$GR/pkg/$_p" ] && [ ! -d "$NEWSB/pkg/$_p" ]; then
             mkdir -p "$NEWSB/pkg" && cp -R "$GR/pkg/$_p" "$NEWSB/pkg/$_p" &&
                 same_tree "$GR/pkg/$_p" "$NEWSB/pkg/$_p" || fail "keep add-on $_m's package"
         fi
-        log "kept add-on $_m: installed, not on this card (uninstall it from its row)"
+        log "kept add-on $_m: installed, not on this card; to uninstall it: a card that has it (its row), or an empty file GREENROWS/uninstall-$_m on this card"
     done
 }
 
+# the same build as installed: only a repair, and only when there is something to put back that can go back
+# (no log line, no remount otherwise: this runs at every insert of an installed card)
+UV=0
+[ -f "$GR/VERSION" ] && read -r UV < "$GR/VERSION"
+case "$UV" in ""|*[!0-9]*) UV=0 ;; esac
+CV=
+[ -f "$C/VERSION" ] && read -r CV < "$C/VERSION"
+if [ "$UV" != 0 ] && [ "$UV" = "$CV" ]; then
+    [ -f "$GR/GreenRows.esd" ] && [ -d "$LSDD" ] && [ -d "$ENGDEFS" ] && has_main_screen || exit 0
+    _page=0
+    same "$GR/GreenRows.esd" "$ESD" || _page=1
+    _hook=0
+    [ -f "$LSD" ] && [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] &&
+        [ "`count_lines "$LSD" "$LSD_ANCHOR"`" = 1 ] && ! anchor_continued && _hook=1
+    [ $_page = 0 ] && [ $_hook = 0 ] && exit 0
+    REPAIR=1
+    log "=== greenrows $UV repair from `u "$CARD"` (`date 2>/dev/null`): putting back:`[ $_page = 1 ] && echo ' the page'``[ $_hook = 1 ] && echo ' the boot line'`"
+    app_rw || refuse "$GR_WHY"
+    trap 'fail "interrupted"' INT HUP TERM
+    [ $_page = 1 ] && put_page
+    HOOK=installed
+    [ $_hook = 1 ] && put_hook
+    sync 2>/dev/null
+    trap - INT HUP TERM
+    app_ro
+    log "DONE: greenrows $UV repaired; boot hook: $HOOK"
+    exit 0
+fi
 log "=== greenrows install from `u "$CARD"` (`date 2>/dev/null`)"
 [ -x "$WC" ] && [ -x "$GZ" ] && [ -x "$AWK" ] || refuse "no wc, gzip or gawk under /mnt/app/armle to check files with"
 [ -f "$C/MANIFEST" ] && [ -f "$C/VERSION" ] && [ -f "$C/MANIFEST.CRC" ] || refuse "card incomplete: no MANIFEST or VERSION"
@@ -110,27 +143,6 @@ UV=0
 [ -f "$GR/VERSION" ] && read -r UV < "$GR/VERSION"
 case "$UV" in ""|*[!0-9]*) UV=0 ;; esac
 if [ "$UV" -gt "$CV" ]; then log "DONE: greenrows $UV already installed (card has $CV), nothing to do"; exit 0; fi
-if [ "$UV" = "$CV" ]; then
-    # the same build: put back what a software update may have taken; nothing at all when both are there
-    [ -f "$GR/GreenRows.esd" ] || exit 0
-    _page=0
-    same "$GR/GreenRows.esd" "$ESD" || _page=1
-    _hook=0
-    [ -f "$LSD" ] && [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] && _hook=1
-    [ $_page = 0 ] && [ $_hook = 0 ] && exit 0
-    REPAIR=1
-    log "greenrows $UV is installed; putting back:`[ $_page = 1 ] && echo ' the page'``[ $_hook = 1 ] && echo ' the boot line'`"
-    app_rw || refuse "$GR_WHY"
-    trap 'fail "interrupted"' INT HUP TERM
-    [ $_page = 1 ] && put_page
-    HOOK=installed
-    [ $_hook = 1 ] && put_hook
-    sync 2>/dev/null
-    trap - INT HUP TERM
-    app_ro
-    log "DONE: greenrows $UV repaired; boot hook: $HOOK"
-    exit 0
-fi
 _n=0
 while read -r _crc _sz _rel; do
     case "$_rel" in ""|/*|*..*) refuse "MANIFEST has a bad path: $_rel" ;; esac
