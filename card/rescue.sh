@@ -1,7 +1,7 @@
 #!/bin/sh
 # Add-on rescue, without the HMI: a file GREENROWS/uninstall-<module> on the card makes dlphi.sh run this on the
 # MMX (rescue.sh <module>). It runs that add-on's own uninstall.sh from the card's copy of its package (each file
-# checked against MANIFEST first), writes GREENROWS/rescue-<module>.log and renames the marker to
+# checked against MANIFEST first), writes GREENROWS/rescue-<module>.log and, when it worked, renames the marker to
 # uninstall-<module>.done. Then restart the MMI. For an add-on that keeps the HMI from starting (no green menu).
 C=${0%/rescue.sh}
 [ "$C" = "$0" ] && exit 2
@@ -24,6 +24,7 @@ fi
 # (the card has none to check it against; the unit's tree is root's own)
 if [ ! -f "$MC" ] && [ -f "$GR/modules/$MOD/module.conf" ] && [ "`conf_val "$GR/modules/$MOD/module.conf" kind`" = addon ]; then
     echo "this card has no $MOD module; the unit kept it: its own uninstall" >> "$OUT"
+    rm -f "${T}$MOD.out"
     $SH "$GR/greenrows.sh" "$MOD" uninstall >> "$OUT" 2>&1
     _rc=$?
     [ -f "${T}$MOD.out" ] && cat "${T}$MOD.out" >> "$OUT"
@@ -58,6 +59,7 @@ if [ -n "$R" ] && [ -n "$E" ]; then
     eval "${E}_ROOT=\$R; ${E}_AWK=\$AWK; ${E}_WC=\$WC; ${E}_GZIP=\$GZ; export ${E}_ROOT ${E}_AWK ${E}_WC ${E}_GZIP"
 fi
 $SH "$C/unit/pkg/$PKG/uninstall.sh" $ARGS >> "$OUT" 2>&1
-echo "rc=$?" >> "$OUT"
-done_marker
+_rc=$?
+echo "rc=$_rc" >> "$OUT"
+[ $_rc = 0 ] && done_marker   # failed: the marker stays, the next insert tries again
 exit 0

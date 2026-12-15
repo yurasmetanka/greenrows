@@ -272,6 +272,19 @@ class Install(unittest.TestCase):
         self.assertIn("DONE: greenrows 1 repaired; boot hook: installed", self.log())
         self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
 
+    def test_a_repair_puts_back_the_units_own_page_with_rows_added_over_wifi(self):
+        self.insert(self.card())
+        self.dlphi()
+        page = self.sbdir() / "GreenRows.esd"
+        fakeunit.set_writable(self.unit / "mnt/app", True)
+        page.write_text(page.read_text() + 'script\n    value sys 1 0x0102 "x"\n    label "added on the unit"\n')
+        fakeunit.set_writable(self.unit / "mnt/app", False)
+        self.drop_page()
+        self.insert(self.card())
+        self.dlphi()
+        self.assertIn("DONE: greenrows 1 repaired", self.log())
+        self.assertEqual((self.unit / "mnt/app/eso/hmi/engdefs/GreenRows.esd").read_text(), page.read_text())
+
     def test_an_upgrade_keeps_an_installed_addon_the_new_card_lacks(self):
         self.insert(self.card())
         self.dlphi()

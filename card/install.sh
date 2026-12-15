@@ -98,7 +98,8 @@ GR_EOF
 }
 
 # the same build as installed: only a repair, and only when there is something to put back that can go back,
-# at most once per MMI start (RAM flag), with this card's scripts the same as the unit's (no log line, no remount
+# at most once per MMI start (RAM flag), with this card's lib.sh the same as the unit's; the page put back is the
+# unit's own copy (a module installed over Wi-Fi may have added rows to it) (no log line, no remount
 # otherwise: this runs at every insert of an installed card)
 UV=0
 [ -f "$GR/VERSION" ] && read -r UV < "$GR/VERSION"
@@ -107,7 +108,7 @@ CV=
 [ -f "$C/VERSION" ] && read -r CV < "$C/VERSION"
 if [ "$UV" != 0 ] && [ "$UV" = "$CV" ]; then
     [ ! -f "${T}repair.tried" ] && [ -x "$WC" ] && [ -x "$GZ" ] && [ -x "$AWK" ] && [ -n "`crc32 "$GR/lib.sh"`" ] &&
-        same "$C/unit/lib.sh" "$GR/lib.sh" && same "$C/unit/GreenRows.esd" "$GR/GreenRows.esd" &&
+        same "$C/unit/lib.sh" "$GR/lib.sh" && [ -f "$GR/GreenRows.esd" ] &&
         [ -d "$LSDD" ] && [ -d "$ENGDEFS" ] && has_main_screen || exit 0
     _page=0
     same "$GR/GreenRows.esd" "$ESD" || _page=1

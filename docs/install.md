@@ -154,7 +154,8 @@ writes `collect-report.txt`. Exit 0 means no problems.
 - **An add-on keeps the HMI from starting** (so no green menu): put an empty file
   `GREENROWS/uninstall-<module>` on the card (for example `GREENROWS/uninstall-hello`) and insert it. The card
   runner works without the HMI. It runs that add-on's own uninstall from the card's copy, writes
-  `GREENROWS/rescue-<module>.log` and renames the marker to `uninstall-<module>.done`. Then restart the MMI.
+  `GREENROWS/rescue-<module>.log` and, when the uninstall worked, renames the marker to `uninstall-<module>.done`
+  (a failed one keeps the marker, so the next insert tries again). Then restart the MMI.
   With the boot hook in and telnet *on*, telnet still opens too, because the hook runs before the HMI starts.
 - **Another car:** the same card works (unless it carries `NO_INSTALL`, above). The installer checks the unit (the green menu's layout, `lsd.sh`), and
   each add-on checks its own requirements. What doesn't fit shows on `status` as `not for this unit: <why>`.
