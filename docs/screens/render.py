@@ -95,7 +95,8 @@ def status_lines() -> list[str]:
             out = fakeunit.run_gr(unit, ["status"]).stdout
         finally:
             fakeunit.run_gr(unit, ["drivelog", "off"])
-    return [ln.replace(str(unit), "") for ln in out.splitlines()]
+    # the drive logger may or may not have ticked once yet when status reads it: the picture shows it before
+    return [re.sub(r" tick \d+$", "", ln.replace(str(unit), "")) for ln in out.splitlines()]
 
 
 def pictures() -> dict[str, str]:
