@@ -1,0 +1,6 @@
+build/
+local-modules/
+__pycache__/
+*.pyc
+.DS_Store
+._*

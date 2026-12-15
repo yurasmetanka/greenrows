@@ -1,0 +1,40 @@
+# GreenRows (https://github.com/yurasmetanka/greenrows), generated from the modules; do not edit.
+# Every row runs /mnt/app/greenrows/greenrows.sh with parameters (GEM key 0x0102) and shows its
+# result on GEM's console screen. States: off / on (every boot) / on till restart (the next MMI restart).
+screen GreenRows main
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh status"
+    label "greenrows: status"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh telnet off"
+    label "telnet: off"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh telnet on"
+    label "telnet: on (every boot)"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh telnet once"
+    label "telnet: on till restart"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh drivelog off"
+    label "drive log: off"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh drivelog on"
+    label "drive log: on (every boot)"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh drivelog once"
+    label "drive log: on till restart"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh audit run"
+    label "audit to card now"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh wifi backup"
+    label "Wi-Fi: back up settings to card"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh wifi set"
+    label "Wi-Fi: set from card WIFI/hotspot.txt"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh wifi restore"
+    label "Wi-Fi: restore the first backup"
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/greenrows.sh uninstall"
+    label "uninstall greenrows"

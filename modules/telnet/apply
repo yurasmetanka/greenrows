@@ -1,0 +1,39 @@
+#!/bin/sh
+# telnet: on/once -> pfctl -d (the packet filter off: telnet 10.173.189.1:23 from the car's hotspot);
+# off -> pfctl -e (the rules startup.sh loaded stay loaded while pf is off), -ef /etc/pf.conf if that fails.
+# At boot (GR_BOOT=1) it first waits for startup.sh to load pf: startup.sh starts the network (pfctl -ef)
+# and the HMI (lsd.sh, our boot line) in parallel, so a pfctl -d before the load would be undone by it.
+. "${0%/modules/*}/lib.sh"
+PF=$APP/armle/sbin/pfctl
+POLL=${GREENROWS_PF_POLL:-2}
+TRIES=${GREENROWS_PF_TRIES:-150}
+
+pf_state() {
+    $PF -s info 2>/dev/null | while read -r _a _b _rest; do
+        [ "$_a" = "Status:" ] && echo "$_b"
+    done
+}
+
+case "$1" in
+    on|once)
+        if [ "${GR_BOOT:-}" = 1 ]; then
+            _n=0
+            until [ "`pf_state`" = Enabled ]; do
+                _n=$((_n + 1))
+                [ $_n -gt $TRIES ] && { echo "pf never loaded at boot: left as it is (`$SH "${0%/*}/check"`)"; exit 1; }
+                $SLEEP "$POLL"
+            done
+        fi
+        [ "`pf_state`" = Disabled ] || $PF -d 2>/dev/null
+        if [ "`pf_state`" = Disabled ]; then echo "pf disabled (telnet open)"; exit 0; fi
+        echo "FAILED: pfctl -d did not disable pf"
+        exit 1 ;;
+    off)
+        [ "`pf_state`" = Enabled ] || $PF -e 2>/dev/null
+        [ "`pf_state`" = Enabled ] || $PF -ef /etc/pf.conf 2>/dev/null
+        if [ "`pf_state`" = Enabled ]; then echo "pf enabled (telnet closed)"; exit 0; fi
+        echo "FAILED: pf is not enabled (pfctl -e and -ef /etc/pf.conf failed)"
+        exit 1 ;;
+esac
+echo "telnet apply: on, once or off"
+exit 2

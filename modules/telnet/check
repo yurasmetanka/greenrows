@@ -1,0 +1,14 @@
+#!/bin/sh
+# telnet: what pf says now
+. "${0%/modules/*}/lib.sh"
+_st=
+$APP/armle/sbin/pfctl -s info 2>/dev/null | while read -r _a _b _rest; do
+    [ "$_a" = "Status:" ] && echo "$_b"
+done > "${T}telnet.chk"
+read -r _st < "${T}telnet.chk"
+rm -f "${T}telnet.chk"
+case "$_st" in
+    Disabled) echo "pf disabled (telnet open)" ;;
+    Enabled) echo "pf enabled (telnet closed)" ;;
+    *) echo "pf state unknown (pfctl -s info failed)" ;;
+esac

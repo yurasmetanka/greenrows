@@ -1,0 +1,31 @@
+#!/bin/sh
+# drive log: on/once -> a logger (logger.sh, detached) while a card with MHS2_LOG/ is in SD2 or SD1;
+# off -> the logger ends its run at its next tick. One logger at a time.
+. "${0%/modules/*}/lib.sh"
+D=${0%/*}
+PIDF=${T}drivelog.pid
+case "$1" in
+    on|once)
+        _card=`log_card`
+        [ -n "$_card" ] || { echo "no log card (a card with MHS2_LOG/ in SD2 or SD1): starts when one goes in"; exit 0; }
+        card_rw "$_card" || note "drivelog: mount -uw `u "$_card"` failed"
+        rm -f "${T}drivelog.stop"
+        if ! pid_alive "$PIDF"; then
+            ( $SH "$D/logger.sh" "$_card" </dev/null >/dev/null 2>&1 & ) </dev/null >/dev/null 2>&1
+            _n=0
+            while [ $_n -lt 5 ] && [ ! -f "${T}drivelog.run" ]; do $SLEEP 1; _n=$((_n + 1)); done
+        fi
+        $SH "$D/check"
+        exit 0 ;;
+    off)
+        if pid_alive "$PIDF"; then
+            : > "${T}drivelog.stop"
+            echo "stops at its next tick"
+        else
+            rm -f "${T}drivelog.stop"
+            echo "not logging"
+        fi
+        exit 0 ;;
+esac
+echo "drivelog apply: on, once or off"
+exit 2

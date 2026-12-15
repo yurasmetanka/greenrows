@@ -1,0 +1,5 @@
+# Hello: a page of the hello add-on (greenrows examples/hello-page). Green menu -> Hello.
+screen Hello main
+script
+    value sys 1 0x0102 "/mnt/app/greenrows/pkg/hello/hello.sh"
+    label "say hello"

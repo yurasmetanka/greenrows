@@ -1,0 +1,1 @@
+VMOPTIONS="$VMOPTIONS -Dgreenrows.demo=1"  # greenrows demo add-on

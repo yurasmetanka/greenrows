@@ -1,0 +1,14 @@
+#!/bin/sh
+# audit: running, or the last run's RESULT on the log card
+. "${0%/modules/*}/lib.sh"
+_r=
+[ -f "${T}audit.run" ] && read -r _r < "${T}audit.run"
+if pid_alive "${T}audit.pid"; then echo "running ${_r##*/}"; exit 0; fi
+if [ -n "$_r" ] && [ -f "$R$_r/RESULT" ]; then
+    _l=
+    read -r _l < "$R$_r/RESULT"
+    echo "last: $_l"
+    exit 0
+fi
+[ -n "$_r" ] && { echo "last: ${_r##*/} did not finish (card pulled or stopped)"; exit 0; }
+echo "no audit since the last restart"

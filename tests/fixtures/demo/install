@@ -1,0 +1,3 @@
+#!/bin/sh
+# demo add-on: install (unit/addon.sh does the work; module.conf says which package and files)
+exec ${GREENROWS_SH:-/bin/sh} "${0%/modules/*}/addon.sh" install "${0%/*}"

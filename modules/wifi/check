@@ -1,0 +1,8 @@
+#!/bin/sh
+# wifi: the hotspot as key 2 holds it (what the next MMI start uses); "saved ..." until a restart after a set
+. "${0%/modules/*}/lib.sh"
+. "${0%/*}/hotspot.sh"
+hs_read || { echo "can't read hotspot: $HS_WHY"; exit 0; }
+_p=
+[ -f "${T}wifi.pending" ] && _p=" (saved, takes effect at the next MMI restart)"
+echo "`hs_summary`$_p"

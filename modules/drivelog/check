@@ -1,0 +1,18 @@
+#!/bin/sh
+# drive log: what the logger does now
+. "${0%/modules/*}/lib.sh"
+if pid_alive "${T}drivelog.pid"; then
+    _r=
+    [ -f "${T}drivelog.run" ] && read -r _r < "${T}drivelog.run"
+    echo "logging to ${_r:-a card (starting)}"
+    exit 0
+fi
+_c=`log_card`
+if [ -z "$_c" ]; then echo "not logging: no log card (MHS2_LOG/) in SD2 or SD1"; exit 0; fi
+if [ -f "$_c/MHS2_LOG/FULL" ]; then
+    _f=
+    read -r _f < "$_c/MHS2_LOG/FULL"
+    echo "stopped: $_f"
+    exit 0
+fi
+echo "not logging (card `u "$_c"`)"

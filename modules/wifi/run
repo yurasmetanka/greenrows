@@ -1,0 +1,191 @@
+#!/bin/sh
+# wifi: the car's Wi-Fi hotspot settings (persistence 0x3F57B91D key 2: hotspot.sh). One row each:
+#   backup   key 2 (and keys 3, 4 for the record) to the card: WIFI/backup.txt every time, WIFI/original.txt
+#            the first time only (never replaced: the settings before we ever changed them)
+#   set      password= / visible= / channel= from the card's WIFI/hotspot.txt into key 2 (a backup first)
+#   restore  WIFI/original.txt's whole profile back into key 2 (a backup first when the current one reads)
+# After set/restore: a real MMI restart (connectionmanager reads key 2 only at its start). Our card only, SD2
+# before SD1. Every refusal changes nothing. The password is shown and kept on the card (it is shown on the screen anyway).
+. "${0%/modules/*}/lib.sh"
+. "${0%/*}/hotspot.sh"
+RESTART="Now restart the MMI for real (knob + both buttons; the 10 s knob hold is only standby) before any Wi-Fi setting on the screen; status then shows if it stuck"
+
+refuse() { echo "$*: nothing changed"; exit 1; }
+
+C=
+for _m in "$R/fs/sdb0" "$R/fs/sda0"; do
+    our_card "$_m" && { C=$_m; break; }
+done
+[ -n "$C" ] || { echo "no card of ours in SD2 or SD1 (a card greenrows prepare made): nothing done"; exit 1; }
+W=$C/WIFI
+
+# keep FILE TEXT: TEXT and a newline into FILE on the card (FILE.part, read back, renamed)
+keep() {
+    [ -e "$1" ] && [ ! -f "$1" ] && return 1
+    rm -f "$1.part" 2>/dev/null
+    cat > "$1.part" 2>/dev/null <<EOF || return 1
+$2
+EOF
+    _got=`cat "$1.part" 2>/dev/null`
+    # synced: set/restore write key 2 next and the MMI is restarted right after; the backup must be on the card first
+    if [ "$_got" = "$2" ] && mv -f "$1.part" "$1" 2>/dev/null && sync 2>/dev/null; then
+        _got=
+        [ -f "$1" ] && _got=`cat "$1" 2>/dev/null`
+        [ "$_got" = "$2" ] && return 0
+    fi
+    rm -f "$1.part" 2>/dev/null
+    return 1
+}
+# orig_ok: WIFI/original.txt is a usable first backup (a hotspot profile); else the reason. Its password is
+# checked only when it is restored (write): a stock one outside the rule is still kept, and can be replaced.
+orig_ok() {
+    [ -f "$W/original.txt" ] || { echo "not a file"; return 1; }
+    _o=`cat "$W/original.txt" 2>/dev/null`
+    case "$_o" in *"$NL---$NL"*) ;; *) echo "no --- line"; return 1 ;; esac
+    _hp="$NL---$NL"
+    _o=${_o#*"$_hp"}
+    hs_check "$_o" || { echo "$HS_WHY"; return 1; }
+}
+# orig_raw: WIFI/original.txt is a file holding a { } profile text below its --- line; else the reason
+orig_raw() {
+    [ -f "$W/original.txt" ] || { echo "not a file"; return 1; }
+    _o=`cat "$W/original.txt" 2>/dev/null`
+    _hp="$NL---$NL{"
+    case "$_o" in *"$_hp"*"}") return 0 ;; esac
+    echo "no profile in it"
+    return 1
+}
+# no_audit: refuse while an audit runs (it lists process arguments, and pc gets the password as one)
+no_audit() {
+    pid_alive "${T}audit.pid" && refuse "an audit is running (its process list would hold the password): tap again when status says it finished"
+    return 0
+}
+card_dir() { card_rw "$C" && mkdir -p "$W" 2>/dev/null && [ -w "$W" ]; }
+
+# read_now: key 2 into HS; refuses when it isn't a profile we can edit (pc's output kept in WIFI/pc-read.txt)
+read_now() {
+    hs_read && return 0
+    _why=$HS_WHY
+    card_dir && keep "$W/pc-read.txt" "$HS" && _why="$_why (kept in WIFI/pc-read.txt)"
+    refuse "can't read hotspot: $_why"
+}
+
+# backup: HS (and keys 3, 4) to WIFI/backup.txt, and to WIFI/original.txt when there is none; the reason on failure
+backup() {
+    card_dir || { echo "cannot write the backup: card `u "$C"` is not writable"; return 1; }
+    _k3=`hs_pc i:$HS_NS:3`
+    _k4=`hs_pc i:$HS_NS:4`
+    _b="# GreenRows Wi-Fi backup, `date 2>/dev/null`: persistence $HS_NS key 3 (default channel) = ${_k3%%"$NL"*}, key 4 (tx power dBm) = ${_k4%%"$NL"*}; key 2 (the hotspot profile) below the --- line$NL---$NL$HS"
+    if [ -e "$W/original.txt" ]; then
+        _why=`orig_raw` || { echo "WIFI/original.txt on the card is not a usable first backup ($_why): move it off the card on the computer, then back up again"; return 1; }
+    fi
+    keep "$W/backup.txt" "$_b" || { echo "cannot write the backup to `u "$W"`/backup.txt"; return 1; }
+    [ -e "$W/original.txt" ] && return 0
+    keep "$W/original.txt" "$_b" || { echo "cannot write the backup to `u "$W"`/original.txt"; return 1; }
+}
+
+# apply KEY0 BC CH WHAT: write HS with those fields replaced (empty = as it is) into key 2
+apply() {
+    _new=$HS
+    [ -n "$1" ] && _new=`hs_set "$_new" Key0 "$1" str`
+    [ -n "$2" ] && _new=`hs_set "$_new" SSIDBroadcast "$2" word`
+    [ -n "$3" ] && _new=`hs_set "$_new" Channel "$3" word`
+    hs_check "$_new" || refuse "FAILED: the edited settings do not check ($HS_WHY)"
+    if [ "$_new" = "$HS" ]; then echo "already set: nothing written (`hs_summary`)"; exit 0; fi
+    _why=`backup` || refuse "$_why"
+    _why=`orig_ok` || refuse "WIFI/original.txt is not a usable first backup ($_why): move it off the card on the computer"
+    write "$_new" "$4"
+}
+
+# write TEXT WHAT: TEXT into key 2 (HS = what it held), read back; the restart hint, or why it failed
+write() {
+    hs_check "$1" || refuse "FAILED: the new settings do not check ($HS_WHY)"
+    _why=`hs_valid_key "$HS_KEY"` || refuse "$_why"
+    no_audit
+    _old=$HS
+    _said=`hs_pc s:$HS_NS:2 "$1"`
+    _said=${_said%%"$NL"*}
+    hs_read
+    if [ "$HS" = "$1" ]; then
+        : > "${T}wifi.pending"
+        echo "$2: `hs_summary`. $RESTART"
+        exit 0
+    fi
+    if [ "$HS" = "$_old" ]; then
+        echo "FAILED: key 2 reads back unchanged (pc said: ${_said:-nothing}); the old settings stay"
+    else
+        echo "FAILED: key 2 reads back as neither the old nor the new settings (pc said: ${_said:-nothing}); tap restore"
+    fi
+    exit 1
+}
+
+do_set() {
+    [ -f "$W/hotspot.txt" ] || refuse "no WIFI/hotspot.txt on the card in `u "$C"` (greenrows prepare puts one there)"
+    _pw=
+    _vis=
+    _ch=
+    _bad=
+    _seen=
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        _l=${_l%"$CR"}
+        case "$_l" in ""|"#"*) continue ;; esac
+        _k=${_l%%=*}
+        case "$_l" in
+            password=*) _pw=${_l#*=} ;;
+            visible=*) _vis=${_l#*=} ;;
+            channel=*) _ch=${_l#*=} ;;
+            *) _bad="unknown line $_l (password=, visible=, channel=)"; break ;;
+        esac
+        case " $_seen " in *" $_k "*) _bad="$_k= is there twice"; break ;; esac
+        _seen="$_seen $_k"
+    done < "$W/hotspot.txt"
+    [ -z "$_bad" ] || refuse "WIFI/hotspot.txt: $_bad"
+    [ -n "$_pw$_vis$_ch" ] || refuse "WIFI/hotspot.txt: nothing to change (fill in password=, visible= or channel=)"
+    if [ -n "$_pw" ]; then _why=`hs_valid_key "$_pw"` || refuse "WIFI/hotspot.txt: $_why"; fi
+    case "$_vis" in
+        "") _bc= ;; yes) _bc=true ;; no) _bc=false ;;
+        *) refuse "WIFI/hotspot.txt: visible must be yes or no" ;;
+    esac
+    case "$_ch" in
+        ""|[1-9]|1[01]|36|40|44|48|149|153|157|161|165) ;;
+        *) refuse "WIFI/hotspot.txt: channel must be 1..11 (2.4 GHz) or 36 40 44 48 149 153 157 161 165 (5 GHz)" ;;
+    esac
+    no_audit
+    read_now
+    case "$_bc:$HS_BC" in :*|*:true|*:false) ;; *) refuse "visible= can't be changed yet: this unit stores it as $HS_BC (password and channel can)" ;; esac
+    case "$_ch:$HS_CH" in :*|*:[1-9]|*:[1-9][0-9]|*:[1-9][0-9][0-9]) ;; *) refuse "channel= can't be changed yet: this unit stores it as $HS_CH (password can)" ;; esac
+    apply "$_pw" "$_bc" "$_ch" saved
+}
+
+# restore: the whole first backup back into key 2, also when the current one is unreadable (then kept in
+# WIFI/pc-read.txt) or edited elsewhere
+do_restore() {
+    [ -f "$W/original.txt" ] || refuse "no WIFI/original.txt on the card in `u "$C"` (tap \"back up\" first)"
+    _o=`cat "$W/original.txt" 2>/dev/null`
+    _hp="$NL---$NL"
+    _o=${_o#*"$_hp"}
+    _why=`orig_ok` || refuse "WIFI/original.txt: $_why"
+    no_audit
+    if hs_read; then
+        if [ "$HS" = "$_o" ]; then echo "already set: nothing written (`hs_summary`)"; exit 0; fi
+        _why=`backup` || refuse "$_why"
+    else
+        card_dir && keep "$W/pc-read.txt" "$HS" || refuse "cannot write WIFI/pc-read.txt"
+    fi
+    write "$_o" "restored the first backup"
+}
+
+case "$1" in
+    backup)
+        # raw: whatever pc printed, as long as it is a { } text (pc's errors are not); no field parsing needed
+        HS=`hs_pc s:$HS_NS:2`
+        case "$HS" in
+            "{"*"}") ;;
+            *) _why=${HS%%"$NL"*}; card_dir && keep "$W/pc-read.txt" "$HS"; refuse "can't read hotspot: pc printed ${_why:-nothing} (kept in WIFI/pc-read.txt)" ;;
+        esac
+        _why=`backup` || refuse "$_why"
+        echo "backed up to `u "$W"`/backup.txt (the first backup stays in WIFI/original.txt)" ;;
+    set) do_set ;;
+    restore) do_restore ;;
+    *) echo "wifi run: backup, set or restore"; exit 2 ;;
+esac

@@ -1,0 +1,7 @@
+#!/bin/sh
+# drive log, a card came in (greenrows.sh card <mount>, the switch is on or once): no logger running ->
+# start one (SD2 before SD1). A running logger keeps its card: a pulled card ends its run within a tick, so
+# a card that comes back always gets a new run from here.
+. "${0%/modules/*}/lib.sh"
+pid_alive "${T}drivelog.pid" && exec $SH "${0%/*}/check"
+exec $SH "${0%/*}/apply" "$1"

@@ -1,0 +1,27 @@
+#!/bin/sh
+# audit: start a read-only audit + backup (audit.sh, detached) to the log card, SD2 before SD1. Returns at
+# once; status shows when it finished. One at a time; every tap is a new MHS2_AUDIT/runN.
+. "${0%/modules/*}/lib.sh"
+D=${0%/*}
+_card=
+for _m in "$R/fs/sdb0" "$R/fs/sda0"; do
+    our_card "$_m" || continue
+    _card=$_m
+    break
+done
+[ -n "$_card" ] || { echo "no log card in SD2 or SD1 (a card greenrows prepare made): nothing started"; exit 1; }
+if pid_alive "${T}audit.pid"; then
+    _r=
+    [ -f "${T}audit.run" ] && read -r _r < "${T}audit.run"
+    echo "audit already running (${_r:-starting})"
+    exit 1
+fi
+card_rw "$_card" || { echo "card `u "$_card"`: mount -uw failed: nothing started"; exit 1; }
+rm -f "${T}audit.run"
+( $SH "$D/audit.sh" "$_card" </dev/null >/dev/null 2>&1 & ) </dev/null >/dev/null 2>&1
+_n=0
+while [ $_n -lt 5 ] && [ ! -f "${T}audit.run" ]; do $SLEEP 1; _n=$((_n + 1)); done
+_r=
+[ -f "${T}audit.run" ] && read -r _r < "${T}audit.run"
+[ -n "$_r" ] || { echo "FAILED: the audit did not start (card `u "$_card"`)"; exit 1; }
+echo "audit started -> $_r (a few minutes; status shows when it is done)"

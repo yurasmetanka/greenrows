@@ -1,0 +1,15 @@
+# greenrows Wi-Fi hotspot settings (an example: nothing here is applied yet).
+# Lines starting with # are never applied. To change a setting, remove the # in front of its line and put your
+# value after the =; leave the others commented out and they stay as they are.
+# Then green menu -> GreenRows -> "Wi-Fi: set from card WIFI/hotspot.txt", and a real MMI restart right after.
+# The unit backs up the old settings next to this file first (backup.txt; original.txt = the first one ever,
+# for "Wi-Fi: restore the first backup").
+#
+# password: 8..63 characters, only A-Z a-z 0-9 # * + _ -
+#password=MyHotspot_2026
+#
+# visible: yes (the name shows in Wi-Fi lists) or no (hidden)
+#visible=no
+#
+# channel: 1..11 (2.4 GHz) or 36 40 44 48 149 153 157 161 165 (5 GHz: untested)
+#channel=6
