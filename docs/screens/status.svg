@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="264" viewBox="0 0 800 264" role="img" aria-label="GreenRows - console: real greenrows.sh output on the test suite&#x27;s fake unit, not a photo">
+<rect width="800" height="264" rx="14" fill="#0b0d0e"/>
+<rect x="0" y="0" width="800" height="44" rx="14" fill="#15191b"/>
+<rect x="0" y="30" width="800" height="14" fill="#15191b"/>
+<text x="20" y="29" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="17" fill="#5fd38d">GreenRows - console</text>
+<text x="20" y="72" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#8a9296">$ greenrows.sh status</text>
+<text x="20" y="100" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#e6e9ea">greenrows 1, boot hook: installed</text>
+<text x="20" y="124" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#e6e9ea">audit to card now: no audit since the last restart</text>
+<text x="20" y="148" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#e6e9ea">drive log: on (every boot) - logging to /fs/sdb0 run1</text>
+<text x="20" y="172" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#e6e9ea">telnet: on till restart - pf disabled (telnet open)</text>
+<text x="20" y="196" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#e6e9ea">Wi-Fi hotspot: Audi_MMI_1234, hidden, channel 11, password Stock4Pass99</text>
+<text x="20" y="220" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14" fill="#e6e9ea">boot: no boot run since the last restart</text>
+<text x="784" y="252" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="11" fill="#8a9296" text-anchor="end" font-style="italic">real greenrows.sh output on the test suite&#x27;s fake unit, not a photo</text>
+</svg>

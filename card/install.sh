@@ -6,9 +6,11 @@
 #   - every card file is checked against MANIFEST (size + gzip CRC-32) before anything changes, and every copy
 #     again after it is written; the new tree is built in /mnt/app/greenrows.new and swapped in whole;
 #   - an upgrade keeps conf/ (the saved switch states) and leaves a running drive logger alone;
-#   - lsd.sh: replaced only by one of the known files in unit/lsd/ (greenrows/lsd.py), written next to it, checked,
-#     renamed over it, so it is always the old or the new file. Another lsd.sh (another software train): the
-#     greenrows installs without its boot line (switches then hold till restart only; status says so);
+#   - lsd.sh: our one boot line goes right before its start line, edited here and checked before it goes in (the
+#     edit must be lsd.sh plus exactly that line; lib.sh lsd_put), written next to it and renamed over it, so it
+#     is always the old or the new file; a byte-exact backup lsd.sh.greenrows-orig first. An lsd.sh it can't edit
+#     that way (another software train): greenrows installs without its boot line (switches then hold till
+#     restart only; status says so);
 #   - VERSION is written last: a pull or power loss before that leaves no VERSION, so the next insert installs
 #     again, and a half-copied tree is never taken for an installed one.
 C=${0%/install.sh}
@@ -19,8 +21,6 @@ LOGF=$C/install.log
 ESD=$APP/eso/hmi/engdefs/GreenRows.esd
 ENGDEFS=$APP/eso/hmi/engdefs
 LSDD=$APP/eso/hmi/lsd
-L=$LSDD/lsd.sh
-NEWL=$LSDD/lsd.sh.greenrows-new
 BACKUPL=$LSDD/lsd.sh.greenrows-orig
 NEWSB=$GR.new
 OLDSB=$GR.old
@@ -31,7 +31,7 @@ log() { say "$*"; echo "$*" >> "$LOGF" 2>/dev/null; }
 refuse() { log "REFUSED: $*"; log "nothing was changed"; app_ro; exit 1; }
 fail() {
     log "FAILED: $*"
-    rm -f "$ESD.part" "$NEWL" 2>/dev/null
+    rm -f "$ESD.part" "$BACKUPL.part" 2>/dev/null
     if [ $SWAPPED = 0 ]; then
         rm -rf "$NEWSB"
         [ -d "$OLDSB" ] && [ ! -d "$GR" ] && mv "$OLDSB" "$GR"
@@ -51,13 +51,6 @@ has_main_screen() {
         done < "$_f"
     done
     return 1
-}
-# put_lsd SRC: lsd.sh := SRC, written next to it (owner and mode kept), checked, renamed over it
-put_lsd() {
-    rm -f "$NEWL"
-    # sync before the rename: a power cut right after it must find the new file's data on flash, not an empty lsd.sh
-    cp -p "$L" "$NEWL" && cat "$1" > "$NEWL" && same "$NEWL" "$1" && { sync 2>/dev/null; :; } &&
-        mv -f "$NEWL" "$L" && { sync 2>/dev/null; :; } && same "$L" "$1"
 }
 
 log "=== greenrows install from `u "$CARD"` (`date 2>/dev/null`)"
@@ -125,27 +118,15 @@ rm -rf "$OLDSB"
 # 4. the green-menu page
 cp "$GR/GreenRows.esd" "$ESD.part" && same "$ESD.part" "$GR/GreenRows.esd" && mv "$ESD.part" "$ESD" ||
     fail "GreenRows.esd"
-# 5. the boot line in lsd.sh
-#    lsd/lsd.sh.<keys>: the unit's lsd.sh with our lines (greenrows/lsd.py); "gr" = the boot hook
-TO=
+# 5. the boot line in lsd.sh (lib.sh lsd_put; already there after an earlier install: nothing to do)
 HOOK=installed
-FOUND=
-for _v in "$GR"/lsd/lsd.sh.*; do
-    [ -f "$_v" ] && same "$L" "$_v" && { FOUND=${_v##*/lsd.sh.}; break; }
-done
-case "$FOUND" in
-    "") if [ -d "$GR/lsd" ]; then HOOK="not installed: lsd.sh is not one this card knows (another software?); switches hold till restart only"
-        else HOOK="not installed: the card was built without --lsd; switches hold till restart only"; fi ;;
-    gr|gr-*) ;;
-    orig) TO=lsd.sh.gr ;;
-    *) TO=lsd.sh.gr-$FOUND ;;
-esac
-[ -n "$TO" ] && [ ! -f "$GR/lsd/$TO" ] && { HOOK="not installed: no $TO on the card"; TO=; }
-if [ -n "$TO" ]; then
-    if [ ! -f "$BACKUPL" ]; then
-        cp -p "$L" "$BACKUPL" && same "$BACKUPL" "$L" || fail "back up lsd.sh"
+if [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ]; then
+    cp -p "$LSD" "$BACKUPL.part" && same "$BACKUPL.part" "$LSD" && mv -f "$BACKUPL.part" "$BACKUPL" ||
+        fail "back up lsd.sh"
+    if ! lsd_put "$LSD_LINE" before; then
+        HOOK="not installed: $GR_WHY; switches hold till restart only"
+        [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] && rm -f "$BACKUPL"
     fi
-    put_lsd "$GR/lsd/$TO" || fail "write lsd.sh (it is the old or the new file, never half)"
 fi
 # 6. BUILD, then VERSION last: the tree's data on flash first, so a VERSION never stands for half-written files
 sync 2>/dev/null

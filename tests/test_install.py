@@ -2,11 +2,11 @@
 """The card installer on a fake MMX: the card as build.assemble makes it, run as the RCC would (dlphi.sh at
 each insert).
 
-Fresh install (the unit's lsd.sh, with an add-on's line in it, an unknown one, a card built without --lsd),
-same version -> nothing, NO_INSTALL, a damaged card -> refused and nothing changed, a failure after the swap ->
-no VERSION and the next insert installs again, an upgrade keeps conf/ and the running drive logger, uninstall
-puts back the lsd.sh it found, an add-on's own lsd.sh line next to ours in both orders, the rescue marker, and
-greenrows/lsd.py itself.
+Fresh install (lsd.sh as shipped, with an add-on's line in it, another software's with odd bytes, ones it must
+not edit), same version -> nothing, NO_INSTALL, a damaged card -> refused and nothing changed, a failure after
+the swap -> no VERSION and the next insert installs again, an upgrade keeps conf/ and the running drive logger,
+uninstall puts back the lsd.sh it found byte for byte, an add-on's own lsd.sh line next to ours in both orders,
+the rescue marker.
 
     python3 -m unittest discover -s tests -p test_install.py
 """
@@ -26,13 +26,33 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
 import fakeunit  # noqa: E402
 from fakeunit import SHELLS, put, run_gr, run_sh  # noqa: E402
-from greenrows import build, lsd  # noqa: E402
+from greenrows import build  # noqa: E402
 from test_addons import DEMO, card_build  # noqa: E402
 
 SKIP = ("tmp", "fakestate", "fs")
 STOCK = fakeunit.STOCK_LSD
-DEMO_LINE = (DEMO / "lsd.line").read_text().strip()
-V = lsd.table(STOCK, {"demo": DEMO_LINE})
+DEMO_LINE = (DEMO / "pkg-src/lsd.line").read_text().strip()
+
+
+def lib_value(name: str) -> str:
+    """A single-quoted NAME='...' value from unit/lib.sh (the boot line, the anchor)."""
+    return re.search(rf"^{name}='(.*)'$", (ROOT / "unit/lib.sh").read_text(), re.M).group(1)
+
+
+GR_LINE = lib_value("LSD_LINE")
+ANCHOR = lib_value("LSD_ANCHOR")
+
+
+def edited(text: str, before: str | None = None, after: str | None = None) -> str:
+    """text with `before` on the line ahead of the anchor and `after` on the line behind it."""
+    return text.replace(ANCHOR + "\n", (before + "\n" if before else "") + ANCHOR + "\n" + (after + "\n" if after else ""), 1)
+
+
+V = {"lsd.sh.gr": edited(STOCK, GR_LINE), "lsd.sh.demo": edited(STOCK, after=DEMO_LINE),
+     "lsd.sh.gr-demo": edited(STOCK, GR_LINE, DEMO_LINE)}
+# another software's lsd.sh: tabs, backslashes, quotes, globs, $, leading/trailing blanks, empty lines, CR inside
+ODD = ("#!/bin/sh\n\t# tab-indented comment\\\n  echo 'a\\nb' \"$X\"   \n\nfor f in *; do :; done\t\n"
+       "VMOPTIONS=\"\"\n" + ANCHOR + "\n   \nX='\\\\'\r here\n-n\n-e \\t\n$J9 $VMOPTIONS &\n")
 
 
 class Install(unittest.TestCase):
@@ -115,16 +135,47 @@ class Install(unittest.TestCase):
         self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr-demo"])
         self.assertIn("boot hook: installed", self.log())
 
-    def test_unknown_lsd_installs_without_the_hook(self):
-        other = STOCK + "# another software train\n"
-        self.set_lsd(other)
+    def test_another_softwares_lsd_sh_gets_the_line_and_comes_back_byte_for_byte(self):
+        for i, sh in enumerate(SHELLS):
+            with self.subTest(shell=sh):
+                if i:
+                    self.fresh()
+                self.set_lsd(ODD)
+                self.insert(self.card())
+                self.dlphi(shell=sh)
+                self.assertIn("boot hook: installed", self.log())
+                self.assertEqual(self.lsd().read_bytes(), edited(ODD, GR_LINE).encode())
+                r = run_gr(self.unit, ["uninstall"], sh)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self.lsd().read_bytes(), ODD.encode())
+                self.assertFalse((self.unit / "mnt/app/eso/hmi/lsd/lsd.sh.greenrows-orig").exists())
+
+    def test_an_lsd_sh_it_must_not_edit_installs_without_the_hook(self):
+        cases = {"no start line": STOCK.replace(ANCHOR, "# another train"),
+                 "two start lines": STOCK + ANCHOR + "\n",
+                 "no newline at the end": STOCK.rstrip("\n"),
+                 "CRLF": STOCK.replace("\n", "\r\n")}
+        for name, text in cases.items():
+            with self.subTest(case=name):
+                self.fresh()
+                self.set_lsd(text)
+                self.insert(self.card())
+                self.dlphi()
+                self.assertRegex(self.log(), r"boot hook: not installed: .*; switches hold till restart only")
+                self.assertEqual(self.lsd().read_bytes(), text.encode())
+                self.assertFalse((self.unit / "mnt/app/eso/hmi/lsd/lsd.sh.greenrows-orig").exists())
+                self.assertFalse(any(p.name.startswith("lsd.sh.greenrows") for p in self.lsd().parent.iterdir()))
+                st = run_gr(self.unit, ["status"]).stdout.splitlines()
+                self.assertEqual(st[0], "greenrows 1, boot hook: not installed (settings are not applied at boot)")
+
+    def test_lsd_sh_that_cannot_be_put_over_is_left_as_it_was(self):
+        # mv onto lsd.sh fails (a full or read-only flash): lsd.sh is the old file, no temp file or backup left
+        put(self.unit, "fakebin/mv", '#!/bin/sh\ncase "$3" in */lsd.sh) exit 1;; esac\nexec /bin/mv "$@"\n', exe=True)
         self.insert(self.card())
         self.dlphi()
-        self.assertIn("boot hook: not installed: lsd.sh is not one this card knows", self.log())
-        self.assertEqual(self.lsd().read_text(), other)
-        self.assertFalse((self.unit / "mnt/app/eso/hmi/lsd/lsd.sh.greenrows-orig").exists())
-        st = run_gr(self.unit, ["status"]).stdout.splitlines()
-        self.assertEqual(st[0], "greenrows 1, boot hook: not installed (settings are not applied at boot)")
+        self.assertIn("boot hook: not installed: lsd.sh could not be written", self.log())
+        self.assertEqual(self.lsd().read_text(), STOCK)
+        self.assertEqual(sorted(p.name for p in self.lsd().parent.iterdir() if p.name.startswith("lsd.sh")), ["lsd.sh"])
 
     def test_same_version_does_nothing_and_no_install_marker(self):
         self.insert(self.card())
@@ -333,43 +384,12 @@ class Install(unittest.TestCase):
         self.assertTrue((sw / "uninstall-demo").is_file())
         self.assertFalse((sw / "uninstall-demo.done").exists())
 
-    def test_card_built_without_lsd_installs_without_the_hook(self):
-        (self.tmp / "c-nolsd").mkdir()
-        self.insert(card_build(self.tmp / "c-nolsd", 1, extra=(), lsd=None))
-        self.dlphi()
-        self.assertIn("boot hook: not installed: the card was built without --lsd", self.log())
-        self.assertEqual(self.lsd().read_text(), STOCK)
 
-
-class Variants(unittest.TestCase):
-    def test_line_is_the_one_greenrows_sh_checks(self):
-        m = re.search(r"^LSD_LINE='(.*)'$", (ROOT / "unit/greenrows.sh").read_text(), re.M)
-        self.assertEqual(m.group(1), lsd.CORE_LINE)
-
-    def test_variants_round_trip(self):
-        extra = {"demo": DEMO_LINE, "abc": "VMOPTIONS=\"$VMOPTIONS -Dabc=1\""}
-        t = lsd.table(STOCK, extra)
-        self.assertEqual(set(t), {"lsd.sh.orig", "lsd.sh.gr", "lsd.sh.abc", "lsd.sh.demo", "lsd.sh.abc-demo",
-                                  "lsd.sh.gr-abc", "lsd.sh.gr-demo", "lsd.sh.gr-abc-demo"})
-        self.assertEqual(t["lsd.sh.orig"], STOCK)
-        for name, text in t.items():
-            for line in (lsd.CORE_LINE, *extra.values()):
-                text = text.replace(line + "\n", "")
-            self.assertEqual(text, STOCK, name)
-        rows = t["lsd.sh.gr-abc-demo"].split("\n")
-        i = rows.index(lsd.ANCHOR)
-        self.assertEqual((rows[i - 1], rows[i + 1], rows[i + 2]), (lsd.CORE_LINE, extra["abc"], DEMO_LINE))
-
-    def test_refuses_a_patched_or_odd_stock_and_bad_keys(self):
-        extra = {"demo": DEMO_LINE}
-        for bad in (V["lsd.sh.gr"], V["lsd.sh.demo"], STOCK.replace(lsd.ANCHOR, "x"), STOCK + lsd.ANCHOR + "\n"):
-            with self.assertRaises(lsd.VariantError):
-                lsd.table(bad, extra)
-        for key in ("gr", "Bad", "a-b", ""):
-            with self.assertRaises(lsd.VariantError):
-                lsd.table(STOCK, {key: "x=1"})
-        with self.assertRaises(lsd.VariantError):
-            lsd.table(STOCK, {"two": "a\nb"})
+class BootLine(unittest.TestCase):
+    def test_the_line_is_backgrounded_and_skips_software_updates(self):
+        self.assertTrue(GR_LINE.startswith('[ "$RUN_MODE" != swdl ] && [ -x /mnt/app/greenrows/greenrows.sh ] && '))
+        self.assertTrue(GR_LINE.endswith(" </dev/null >/dev/null 2>&1 &"))
+        self.assertEqual(ANCHOR, fakeunit.LSD_ANCHOR)
 
 
 class Assemble(unittest.TestCase):
@@ -382,10 +402,10 @@ class Assemble(unittest.TestCase):
             self.assertEqual(listed, {str(p.relative_to(unit)) for p in unit.rglob("*") if p.is_file()})
             self.assertEqual(sorted(p.name for p in (unit / "modules").iterdir()),
                              ["audit", "demo", "drivelog", "hello", "telnet", "wifi"])
-            for gone in ("modules/demo/build", "modules/demo/lsd.line", "modules/demo/pkg-src",
+            for gone in ("modules/demo/build", "modules/demo/pkg-src", "lsd",
                          "modules/hello/pkg", "modules/wifi/card-seed"):
                 self.assertFalse((unit / gone).exists(), gone)
-            self.assertTrue((unit / "pkg/demo/lsd.sh.gr-demo").is_file())
+            self.assertTrue((unit / "pkg/demo/lsd.line").is_file())
             self.assertTrue((unit / "pkg/hello/Hello.esd").is_file())
             self.assertTrue((card / "WIFI/hotspot.txt").is_file())
             self.assertEqual((card / "GREENROWS/CARD_DIRS").read_text().split(),
@@ -397,7 +417,7 @@ class Assemble(unittest.TestCase):
             (tmp / "x").mkdir()
             (tmp / "x/keep").write_text("mine")
             with self.assertRaises(build.BuildError):
-                build.assemble(tmp / "x", {}, None, 3)
+                build.assemble(tmp / "x", {}, 3)
         finally:
             shutil.rmtree(tmp)
 
@@ -409,15 +429,17 @@ class Assemble(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (unit / "modules").iterdir()),
                              ["audit", "drivelog", "hello", "telnet"])
             self.assertNotIn("demo", (unit / "GreenRows.esd").read_text())
-            self.assertFalse((unit / "lsd/lsd.sh.demo").exists())
         finally:
             shutil.rmtree(tmp)
 
     def test_a_failing_module_build_stops_the_build(self):
         tmp = Path(tempfile.mkdtemp(prefix="grasm"))
         try:
-            with self.assertRaisesRegex(build.BuildError, "demo: its build failed"):
-                card_build(tmp, 1, lsd=None)   # the demo build needs --lsd
+            bad = tmp / "bad"
+            shutil.copytree(DEMO, bad)
+            (bad / "build").write_text("#!/bin/sh\necho no compiler here; exit 1\n")
+            with self.assertRaisesRegex(build.BuildError, "demo: its build failed .*\n.*no compiler here"):
+                card_build(tmp, 1, extra=(bad,))
         finally:
             shutil.rmtree(tmp)
 

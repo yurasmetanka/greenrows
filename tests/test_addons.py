@@ -30,14 +30,10 @@ DEMO = HERE / "fixtures/demo"
 
 
 def card_build(tmp: Path, version: int = 1, extra: tuple[Path, ...] = (HELLO, DEMO),
-               lsd: str | None = fakeunit.STOCK_LSD, without: frozenset[str] = frozenset()) -> Path:
+               without: frozenset[str] = frozenset()) -> Path:
     """The card tree build.assemble makes from the bundled modules plus `extra` (default: hello + demo)."""
-    stock = None
-    if lsd is not None:
-        stock = tmp / f"lsd-{version}.sh"
-        stock.write_text(lsd)
     mods = build.find_modules([ROOT / "modules", *extra], set(without))
-    return build.assemble(tmp / f"build{version}", mods, stock, version)
+    return build.assemble(tmp / f"build{version}", mods, version)
 
 
 def install_from(unit: Path, card: Path) -> None:
@@ -98,7 +94,7 @@ class Addons(unittest.TestCase):
         lsd = self.hmi("lsd/lsd.sh")
         stock = lsd.read_bytes()
         self.gr("demo", "install")
-        self.assertIn((DEMO / "lsd.line").read_text().strip(), lsd.read_text())
+        self.assertIn((DEMO / "pkg-src/lsd.line").read_text().strip(), lsd.read_text())
         self.gr("demo", "uninstall")
         self.assertEqual(lsd.read_bytes(), stock)
 
@@ -114,15 +110,15 @@ class Addons(unittest.TestCase):
         self.assertEqual(r.stdout.splitlines()[-1], "hello page: not for this unit: needs another HMI build (nothing changed)")
         self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), before)
 
-    def test_unknown_lsd_sh_is_refused_by_the_package(self):
+    def test_an_lsd_sh_without_its_start_line_is_refused_by_the_package(self):
         fakeunit.set_writable(self.unit / "mnt/app", True)
-        self.hmi("lsd/lsd.sh").write_text(fakeunit.STOCK_LSD + "# another train\n")
+        self.hmi("lsd/lsd.sh").write_text(fakeunit.STOCK_LSD.replace(fakeunit.LSD_ANCHOR, "# another train"))
         fakeunit.set_writable(self.unit / "mnt/app", False)
         before = fakeunit.snapshot(self.unit, skip=SKIP)
         r = self.gr("demo", "install")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(r.stdout.splitlines()[-1],
-                         "demo add-on: refused: lsd.sh is not one this package knows (nothing changed)")
+                         "demo add-on: refused: lsd.sh has no single start line (nothing changed)")
         self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), before)
 
     def test_installer_refusal_is_passed_on(self):

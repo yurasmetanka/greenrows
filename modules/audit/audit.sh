@@ -380,7 +380,7 @@ fi
 
 # ---- 9. HMI Java code (last: the biggest copy, so a full card can't cost the steps above) -------
 # Copied, not only listed: add-ons that patch the HMI are built against these exact classes, and
-# greenrows build --lsd takes lsd.sh from here. lsd/ = lsd.sh, jars/, any lsd.jxe; then every other Java archive under
+# a backup of lsd.sh. lsd/ = lsd.sh, jars/, any lsd.jxe; then every other Java archive under
 # /mnt/app/eso (the J9 class library), and any lsd/ archive that cp -R could not copy.
 if step 9-hmi-code HMI code; then
   grab_tree /net/mmx/mnt/app/eso/hmi/lsd hmi/lsd

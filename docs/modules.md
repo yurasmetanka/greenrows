@@ -45,7 +45,6 @@ More keys:
 | `files=engdefs/Hello.esd=Hello.esd ...` | addon | what an install puts under `/mnt/app/eso/hmi/`, as `<unit path>=<package file>`. Decides `installed` / `not installed` / `a different build` |
 | `args=` | addon | options passed to the package's `install.sh` and `uninstall.sh` |
 | `env=HELLO` | addon | tests only: the fake unit's root and tools reach the package's scripts as `HELLO_ROOT`, `HELLO_AWK`, `HELLO_WC`, `HELLO_GZIP` |
-| `lsd=hello` | addon | the add-on adds a line to `lsd.sh` (below); `a-z 0-9`, up to 16 characters |
 | `card_dirs=MY_LOG` | any | folders `prepare` makes on the card |
 
 ### Switches
@@ -98,29 +97,28 @@ Where the package comes from, in this order:
 
 1. a **`build`** script in the module folder, run by `greenrows build` on the computer as `build <package dir>`,
    with the module folder as the working directory. Use it when the package has to be made: compiled, or built
-   from the user's own unit files. Environment: `GREENROWS_HOME` (this repo), `GREENROWS_PYTHON`,
-   `GREENROWS_LSD` (the `--lsd` file, or empty). A failing build stops the whole build unless the user passes
+   from files you have and the repo must not carry. Environment: `GREENROWS_HOME` (this repo),
+   `GREENROWS_PYTHON`. A failing build stops the whole build unless the user passes
    `--without <name>`.
 2. a **`pkg/`** folder in the module, copied as it is.
 
-Files that stay on the computer: `build`, `lsd.line`, `pkg/`, `pkg-src/`, `card-seed/`, `README.md`, `tests/`.
+Files that stay on the computer: `build`, `pkg/`, `pkg-src/`, `card-seed/`, `README.md`, `tests/`.
 
 ### An add-on that changes lsd.sh
 
-`lsd.sh` starts the HMI's Java VM. Several add-ons (and greenrows' boot hook) may each want a line in it, so
-none of them edits it in place. With `lsd=<key>` and a file `lsd.line` holding the one line, the build writes
-every combination of the unit's `lsd.sh` with greenrows' line and each add-on's line. The add-on's line goes
-right after the VM's trace-config line. The files are named `lsd.sh.orig`, `lsd.sh.gr`, `lsd.sh.<key>`,
-`lsd.sh.gr-<key>`, and so on, and they go into the core's `lsd/`.
-
-The add-on's package needs the same files to pick from. Its `build` makes them:
+`lsd.sh` starts the HMI's Java VM, so a broken one means no HMI. lib.sh has the one safe way to add a line to it:
 
 ```sh
-"$GREENROWS_PYTHON" -m greenrows lsd --lsd "$GREENROWS_LSD" --out "$1" --line mykey=lsd.line
+lsd_put "$LINE" after     # or before: next to the VM's trace-config line; nothing if LINE is already in
+lsd_drop "$LINE"          # every copy of LINE out; nothing if it isn't in
 ```
 
-Its `install.sh` finds which file the unit's `lsd.sh` is (`same`), then puts the one with its key added in its
-place: `orig` → `mykey`, `gr` → `gr-mykey`. `uninstall.sh` does the reverse. Anything unknown is refused.
+The edit is made in a RAM copy, then checked: the new file has exactly the expected size and one copy of the line,
+and taking the line out again gives the old file back byte for byte. Only then is it written next to `lsd.sh`,
+checked again and renamed over it, so `lsd.sh` is always the old or the new file, never half of one. On any
+failure both return 1 with the reason in `$GR_WHY` and leave `lsd.sh` as it was. An `lsd.sh` without exactly
+one trace-config line, with CRLF line ends or without a final newline is never edited. greenrows' boot line goes
+*before* that line, add-on lines *after* it, so any order of installs and uninstalls works.
 [`tests/fixtures/demo`](../tests/fixtures/demo) is a complete one.
 
 ### Card files
@@ -143,6 +141,8 @@ Every module script starts with `. "${0%/modules/*}/lib.sh"`.
 | `say MSG` / `note MSG` | print and log / only log, to `/tmp/greenrows.log` |
 | `size F`, `crc32 F`, `same A B` | byte size; `CRC SIZE` from the unit's gzip; are two files identical |
 | `app_rw` / `app_ro` | `/mnt/app` writable (reason in `$GR_WHY` on failure) / back to read-only |
+| `lsd_put LINE before\|after`, `lsd_drop LINE`, `count_lines F LINE` | add a line to `lsd.sh` / take it out, checked ([above](#an-add-on-that-changes-lsdsh)); how often a whole line is in F |
+| `put_over SRC DST` | replace DST with SRC's content: written next to it, checked, synced, renamed, checked again |
 | `conf_val FILE KEY` | a `key=value` from a module.conf-style file |
 | `state_of MOD` | `off`, `on` or `once` |
 | `our_card M`, `log_card`, `card_rw M` | is the card at M a greenrows card; the first card with `MHS2_LOG/` (SD2 first); make one writable |

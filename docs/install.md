@@ -5,16 +5,21 @@
 Any genuine SD card, 4–32 GB, formatted **FAT32** (macOS Disk Utility: Erase, "MS-DOS (FAT)", "Master Boot
 Record"). A microSD card in a plain adapter is fine. An audit writes about 360 MB per run, so a few GB is plenty.
 
+The quickest way: `greenrows-card.zip` from the
+[latest release](https://github.com/yurasmetanka/greenrows/releases/latest), with the bundled modules. Copy
+everything inside it onto the empty card, so `dlphi.sh` is at the card's top. To pick modules or add your own,
+build it:
+
 ```sh
 python3 -m greenrows build                        # -> build/GREENROWS_CARD/
 python3 -m greenrows prepare /Volumes/MYCARD
+python3 -m greenrows zip                          # or: build/greenrows-card.zip, the same card as a zip
 ```
 
 `build` options:
 
 | Option | What it does |
 |---|---|
-| `--lsd FILE` | your unit's `lsd.sh`: turns on the boot hook (below) |
 | `--modules PATH` | a module folder, or a folder of them, to put on the card too (repeatable). `local-modules/` in this repo is always read |
 | `--without NAME` | leave a module and its rows off the card (repeatable) |
 | `--out DIR` | where the card tree goes (default `build/`) |
@@ -31,8 +36,8 @@ holds your maps). Nothing shows on the screen. The unit's card runner starts the
 every file again on the unit (size + CRC-32), then installs:
 
 - `/mnt/app/greenrows/` (scripts, modules, add-on packages) and the page `/mnt/app/eso/hmi/engdefs/GreenRows.esd`,
-- with the boot hook (below): one line in `lsd.sh` that runs `greenrows.sh boot` at every MMI start. The first
-  time, a backup `lsd.sh.greenrows-orig` goes next to it.
+- the boot hook (below): one line in `lsd.sh` that runs `greenrows.sh boot` at every MMI start. The first
+  time, a byte-exact backup `lsd.sh.greenrows-orig` goes next to it.
 
 `GREENROWS/install.log` on the card ends with one of:
 
@@ -48,23 +53,15 @@ never swap versions back and forth.
 
 ### The boot hook
 
-*on (every boot)* needs something to run at every MMI start. greenrows uses the HMI's start script `lsd.sh` for
-that. It never edits text on the unit. Instead it swaps `lsd.sh` for a prebuilt copy with one more line,
-backgrounded so it never slows the HMI start. The card can only carry those copies if the build had your unit's
-own `lsd.sh`:
+*on (every boot)* needs something to run at every MMI start. The HMI's start script `lsd.sh` is the only one we
+know of on a writable partition, so the installer adds one line to it, backgrounded so it never slows the HMI
+start. The edit is checked before it is written: exactly one more line, nothing else changed (taking the line
+out again gives the old file back byte for byte), and it is renamed into place, so `lsd.sh` is always the old or
+the new file. Uninstall takes the line out the same way.
 
-1. Build and install without `--lsd` (above). `status` says `boot hook: not installed`.
-2. Tap **audit to card now** and wait until `status` says the audit finished (a few minutes).
-3. On the computer: `python3 -m greenrows build --lsd /Volumes/MYCARD/MHS2_AUDIT/run1/raw/hmi/lsd/lsd.sh`,
-   then `prepare` the card again and put it in. The upgrade adds the boot line.
-
-Build with the `lsd.sh` from before greenrows' line went in. An audit taken after the boot hook is installed has
-the line in it, and the build refuses it ("already has our line"); use an earlier audit, or the backup the
-installer keeps next to it on the unit, `/mnt/app/eso/hmi/lsd/lsd.sh.greenrows-orig`.
-
-The installer swaps `lsd.sh` only when the unit's file matches one of the known copies byte for byte. Anything
-else (another software train, an edit by another tool) leaves `lsd.sh` alone: greenrows still installs, and the
-switches hold till the next restart.
+When `lsd.sh` doesn't look the way greenrows expects (no single trace-config line, CRLF line ends, another
+tool's edit that broke it), it is left alone: greenrows still installs, `status` says `boot hook: not installed`,
+and *on till restart* works as usual; tap it again after a restart.
 
 ## 3. The page
 
@@ -167,6 +164,6 @@ writes `collect-report.txt`. Exit 0 means no problems.
 - **`install.log` says REFUSED:** it says why. `card copy damaged` means `prepare` the card again.
   `no 'screen main'` means this green menu isn't laid out the way greenrows knows.
 - **A row says `not saved`:** `/mnt/app` could not be made writable. Nothing changed.
-- **`status` says `boot hook: not installed`:** see [The boot hook](#the-boot-hook).
+- **`status` says `boot hook: not installed`:** `install.log` says why; see [The boot hook](#the-boot-hook).
 - **The unit's log:** `/tmp/greenrows.log` (over telnet) has a line for everything greenrows did since the
   last restart.

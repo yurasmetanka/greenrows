@@ -105,28 +105,28 @@ class Page(unittest.TestCase):
 class BuildCli(unittest.TestCase):
     def test_a_module_that_does_not_build_stops_the_build_unless_left_out(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "o"
-            # the demo add-on's build needs --lsd
-            self.assertEqual(quiet(cli.main, ["build", "--out", str(out), "--modules", str(DEMO)]), 1)
+            out, bad = Path(tmp) / "o", Path(tmp) / "demo"
+            shutil.copytree(DEMO, bad)
+            (bad / "build").write_text("#!/bin/sh\necho no compiler here; exit 1\n")
+            self.assertEqual(quiet(cli.main, ["build", "--out", str(out), "--modules", str(bad)]), 1)
             self.assertFalse((out / build.CARD_DIR).exists())
-            self.assertEqual(quiet(cli.main, ["build", "--out", str(out), "--modules", str(DEMO), "--without", "demo"]), 0)
+            self.assertEqual(quiet(cli.main, ["build", "--out", str(out), "--modules", str(bad), "--without", "demo"]), 0)
             self.assertTrue((out / build.CARD_DIR / "GREENROWS/BUILD").is_file())
-            self.assertFalse((out / build.CARD_DIR / "GREENROWS/unit/lsd").exists())
+            self.assertFalse((out / build.CARD_DIR / "GREENROWS/unit/pkg/demo").exists())
 
     def test_relative_paths_work_with_a_build_hook(self):
-        # the hook runs with its module folder as cwd: --modules, --out and --lsd given relative to here must work
+        # the hook runs with its module folder as cwd: --modules and --out given relative to here must work
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(DEMO, Path(tmp) / "mods/demo")
-            (Path(tmp) / "lsd.sh").write_text(fakeunit.STOCK_LSD)
             old = os.getcwd()
             os.chdir(tmp)
             try:
-                rc = quiet(cli.main, ["build", "--out", "o", "--lsd", "lsd.sh", "--modules", "mods"])
+                rc = quiet(cli.main, ["build", "--out", "o", "--modules", "mods"])
             finally:
                 os.chdir(old)
             self.assertEqual(rc, 0)
             pkg = Path(tmp) / "o" / build.CARD_DIR / "GREENROWS/unit/pkg/demo"
-            self.assertTrue((pkg / "lsd.sh.gr-demo").is_file())
+            self.assertTrue((pkg / "lsd.line").is_file())
             self.assertFalse((Path(tmp) / "mods/demo/o").exists(), "the hook wrote under the module folder")
 
     def test_a_module_named_like_a_core_action_is_refused(self):
@@ -139,15 +139,12 @@ class BuildCli(unittest.TestCase):
 
     def test_cli_version_is_the_build_time_and_goes_up(self):
         with tempfile.TemporaryDirectory() as tmp:
-            stock = Path(tmp) / "lsd.sh"
-            stock.write_text(fakeunit.STOCK_LSD)
             versions = []
             for n in (1, 2):
-                self.assertEqual(quiet(cli.main, ["build", "--out", f"{tmp}/o{n}", "--lsd", str(stock),
-                                           "--modules", str(DEMO)]), 0)
+                self.assertEqual(quiet(cli.main, ["build", "--out", f"{tmp}/o{n}", "--modules", str(DEMO)]), 0)
                 card = Path(tmp) / f"o{n}" / build.CARD_DIR
                 versions.append(int((card / "GREENROWS/VERSION").read_text()))
-                self.assertTrue((card / "GREENROWS/unit/lsd/lsd.sh.gr-demo").is_file())
+                self.assertTrue((card / "GREENROWS/unit/pkg/demo/demo.jar").is_file())
                 time.sleep(1.1)
             self.assertLess(versions[0], versions[1])
             self.assertLess(versions[1], 2 ** 31 - 1)   # pdksh arithmetic on a 32-bit unit
@@ -166,20 +163,11 @@ class BuildCli(unittest.TestCase):
                 (t / d).mkdir()
             a = full_build(t / "a", 1, extra=())
             b = full_build(t / "b", 1, extra=())
-            c = full_build(t / "c", 1, extra=(), lsd=fakeunit.STOCK_LSD + "# x\n")
+            c = full_build(t / "c", 1)   # with the demo add-on
             ida, idb, idc = ((x / "GREENROWS/BUILD").read_text() for x in (a, b, c))
             self.assertRegex(ida, r"^[0-9a-f]{16}\n$")
             self.assertEqual(ida, idb)
             self.assertNotEqual(ida, idc)
-
-    def test_lsd_command_writes_the_known_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            stock = Path(tmp) / "lsd.sh"
-            stock.write_text(fakeunit.STOCK_LSD)
-            self.assertEqual(quiet(cli.main, ["lsd", "--lsd", str(stock), "--out", f"{tmp}/v",
-                                       "--line", f"demo={DEMO / 'lsd.line'}"]), 0)
-            self.assertEqual(sorted(p.name for p in (Path(tmp) / "v").iterdir()),
-                             ["lsd.sh.demo", "lsd.sh.gr", "lsd.sh.gr-demo", "lsd.sh.orig"])
 
 
 class Prepare(unittest.TestCase):
@@ -191,6 +179,21 @@ class Prepare(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
+
+    def test_zip_unzipped_onto_a_card_is_the_prepared_card(self):
+        import zipfile
+        z = self.tmp / "greenrows-card.zip"
+        self.assertEqual(quiet(cli.main, ["zip", "--build", str(self.src), "--out", str(z)]), 0)
+        audit_card.prepare(self.card, self.src)
+        un = self.tmp / "UNZIPPED"
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(un)
+        def tree(root):
+            return {p.relative_to(root).as_posix(): (p.read_bytes() if p.is_file() else None)
+                    for p in root.rglob("*")}
+        self.assertEqual(tree(un), tree(self.card))
+        self.assertIn("MHS2_LOG", tree(un))           # the empty folders the modules write to are in too
+        self.assertEqual(audit_card.check_card_copy(un), [])
 
     def test_empty_card(self):
         (self.card / ".Spotlight-V100").mkdir()

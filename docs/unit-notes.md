@@ -30,8 +30,9 @@ Cards are mounted read-only (FAT), and greenrows remounts its own cards writable
 
 `/mnt/app/eso/hmi/lsd/lsd.sh` starts the HMI's Java VM at every MMI start (not during a software update, when
 `RUN_MODE=swdl`). greenrows' boot line goes right before the line that sets the VM's trace config
-(`VMOPTIONS="$VMOPTIONS -Dde.audi.tghu.traceConfig=..."`), and runs in the background. How the files are swapped:
-[modules.md](modules.md#an-add-on-that-changes-lsdsh).
+(`VMOPTIONS="$VMOPTIONS -Dde.audi.tghu.traceConfig=..."`), and runs in the background. As far as we know it is
+the only script on a writable partition that runs at every start, which is why the boot hook lives there. How
+it is edited safely: [modules.md](modules.md#an-add-on-that-changes-lsdsh).
 
 ## Telnet
 

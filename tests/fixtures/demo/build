@@ -1,6 +1,4 @@
 #!/bin/sh
-# computer side: the demo package into $1 (the known lsd.sh files with the demo line, the scripts, the jar)
+# computer side: the demo package into $1 (its scripts, its jar and its lsd.sh line), as a module build hook would
 set -e
-[ -n "$GREENROWS_LSD" ] || { echo "the demo add-on needs greenrows build --lsd"; exit 1; }
-"${GREENROWS_PYTHON:-python3}" -m greenrows lsd --lsd "$GREENROWS_LSD" --out "$1" --line demo=lsd.line >/dev/null
-cp pkg-src/install.sh pkg-src/uninstall.sh pkg-src/demo.jar "$1/"
+cp pkg-src/install.sh pkg-src/uninstall.sh pkg-src/demo.jar pkg-src/lsd.line "$1/"

@@ -5,16 +5,13 @@ installed from one SD card.** Each row on the page is a switch, an action or an 
 the car's Wi-Fi hotspot on and off, log what the unit is busy with while you drive, back up the unit to the card, change
 the hotspot password, or plug in your own scripts.
 
-```
-GreenRows                          (green menu -> GreenRows)
-  greenrows: status
-  telnet: off / on (every boot) / on till restart
-  drive log: off / on (every boot) / on till restart
-  audit to card now
-  Wi-Fi: back up settings to card / set from card WIFI/hotspot.txt / restore the first backup
-  <your modules here>
-  uninstall greenrows
-```
+<p>
+  <img src="docs/screens/page.svg" alt="The GreenRows page: status, telnet, drive log, audit, Wi-Fi and uninstall rows" width="49%">
+  <img src="docs/screens/status.svg" alt="The status row's output: boot hook installed, telnet on till restart, drive log on" width="49%">
+</p>
+
+<sub>Drawn from the page the build generates and from greenrows.sh's real output on the test suite's fake unit
+(there is no emulator for this green menu). Not photos.</sub>
 
 - **Three states per switch.** *on* is saved on the unit and applied at every MMI start. *on till restart* is
   forgotten at the next restart. *off* undoes it now. Nothing is switched on by the install.
@@ -23,8 +20,9 @@ GreenRows                          (green menu -> GreenRows)
 - **Modules are folders.** A module is a `module.conf` and a few shell scripts, and it gets its rows on the page
   without changes to the core. Drop yours into `local-modules/`, or point `--modules` at any folder.
 - **Careful by design.** Every file is checked (size + CRC-32) before and after it is copied. An install is refused
-  before it touches anything when a check fails, and a failure halfway is picked up again by the next insert. `lsd.sh` is only ever swapped for a prebuilt file greenrows knows byte
-  for byte. One row uninstalls everything.
+  before it touches anything when a check fails, and a failure halfway is picked up again by the next insert.
+  The one line it adds to the HMI's start script is checked before it is written (taking it out again must give
+  the old file back byte for byte). One row uninstalls everything.
 
 ## What you need
 
@@ -36,23 +34,26 @@ GreenRows                          (green menu -> GreenRows)
   [vag-coding.net: activate the hidden MMI menu](https://www.vag-coding.net/audi/q2-ga/q2-ga-activate-hidden-mmi-menu)
   and the [MIB wiki](https://mibwiki.latealways.dev/MHS2%20Delphi). On ours it opens by holding
   MENU + the right control button for a few seconds.
-- A computer with Python 3.10+ (macOS or Linux; nothing to install), and a FAT32 SD card.
+- A FAT32 SD card. To build the card yourself or add modules: Python 3.10+ (macOS or Linux; nothing to install).
 
 ## Quick start
 
-```sh
-git clone https://github.com/yurasmetanka/greenrows && cd greenrows
-python3 -m greenrows build                      # -> build/GREENROWS_CARD/
-python3 -m greenrows prepare /Volumes/MYCARD    # empty FAT32 card
-```
+1. **Green menu on** (see above, once per car).
+2. **Make the card.** Download `greenrows-card.zip` from the
+   [latest release](https://github.com/yurasmetanka/greenrows/releases/latest) and copy everything inside it onto an
+   empty FAT32 SD card, so `dlphi.sh` is at the top. Or build it yourself (Python 3.10+, nothing to install):
 
-In the car: MMI running, card into SD1 or SD2, wait a minute. `GREENROWS/install.log` on the card should end with
-`DONE`. Close and reopen the green menu: there is a **GreenRows** entry.
+   ```sh
+   git clone https://github.com/yurasmetanka/greenrows && cd greenrows
+   python3 -m greenrows build && python3 -m greenrows prepare /Volumes/MYCARD
+   ```
 
-That first build has no **boot hook**, so *on* switches only hold until the next MMI restart. The hook needs a
-copy of your unit's own `lsd.sh`, and the first audit puts one on the card. Run *audit to card now*, then build
-again with `--lsd <card>/MHS2_AUDIT/run1/raw/hmi/lsd/lsd.sh` and put the new card in. Details, every row,
-upgrading, uninstalling and troubleshooting: **[docs/install.md](docs/install.md)**.
+3. **Put it in the car.** MMI on, card into SD1 or SD2, wait a minute. Open the green menu: **GreenRows** is
+   there. Tap `greenrows: status` to see what's on.
+
+That one insert is the whole install: switches you set to *on (every boot)* stay on after restarts. Leave the
+card in for logs and audits, or take it out. Every row, upgrading, uninstalling and troubleshooting:
+**[docs/install.md](docs/install.md)**.
 
 ## Bundled modules
 
@@ -75,6 +76,12 @@ complete add-on: a page of its own in the green menu. To build a card with it:
 python3 -m greenrows build --modules examples/hello-page
 ```
 
+## Using an AI coding agent?
+
+Point it at this repo. [AGENTS.md](AGENTS.md) tells it how the project is laid out, the unit's shell limits, the
+rules for anything that touches the unit, and how to test on the fake unit without a car. "Add a module that
+does X" is a good first ask.
+
 ## Docs
 
 - [docs/install.md](docs/install.md): build, card, the page, states, upgrade, uninstall, rescue, troubleshooting
@@ -86,7 +93,7 @@ python3 -m greenrows build --modules examples/hello-page
 
 - **Tested on one unit** (MHS2, MU 0185). On another software train the core should work, but GEM layouts,
   tool paths or `lsd.sh` may differ. The installer refuses rather than guess: no GEM `screen main` means no
-  install, and an unknown `lsd.sh` means no boot hook.
+  install, and an `lsd.sh` it can't edit safely means no boot hook (*on till restart* still works).
 - **No green menu, no page.** greenrows can't switch developer mode on. That takes an OBD tool.
 - **A software update** of the unit can remove the page and the boot line. Put the card in again.
 - **Telnet is a root shell** with a well-known password, open to anyone on the hotspot while it is on. Keep it

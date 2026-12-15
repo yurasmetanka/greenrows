@@ -18,6 +18,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -81,7 +83,7 @@ def card_dirs(build: Path) -> list[str]:
     return f.read_text().split() if f.is_file() else [TOP]
 
 
-def prepare(card: Path, src: Path) -> list[str]:
+def prepare(card: Path, src: Path, check_fs: bool = True) -> list[str]:
     if not card.is_dir():
         raise CardError(f"{card} is not a mounted card")
     if not (src / TOP / "MANIFEST").is_file() or not (src / "dlphi.sh").is_file():
@@ -96,7 +98,7 @@ def prepare(card: Path, src: Path) -> list[str]:
                         "FAT32 card (or move those files off it first)")
     if entries and not set(entries) & {"dlphi.sh", TOP}:
         raise CardError(f"{card} holds {', '.join(entries[:6])} but no card scripts: not a greenrows card")
-    note = fat32_note(card)
+    note = fat32_note(card) if check_fs else None
     if note:
         raise CardError(f"{card}: {note}")
     updating = bool(entries)
@@ -133,6 +135,22 @@ def prepare(card: Path, src: Path) -> list[str]:
             "next: pull the card (it is synced; no eject needed). In the car: MMI up, card into SD1 or SD2; the "
             "first insert installs greenrows (GREENROWS/install.log on the card says DONE); then green menu -> "
             "GreenRows"]
+
+
+def zip_card(src: Path, out: Path) -> list[str]:
+    """The card as a zip: what prepare puts on an empty card (folders included), to unzip onto one."""
+    with tempfile.TemporaryDirectory(prefix="greenrows-zip") as tmp:
+        prepare(Path(tmp), src, check_fs=False)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        part = out.with_name(out.name + ".part")
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(Path(tmp).rglob("*")):
+                z.write(p, p.relative_to(tmp).as_posix() + ("/" if p.is_dir() else ""))
+        part.replace(out)
+        n = sum(1 for p in Path(tmp).rglob("*") if p.is_file())
+    version = (src / TOP / "VERSION").read_text().strip()
+    return [f"{out}: greenrows {version}, {n} files",
+            "copy everything inside it onto the root of an empty FAT32 card (dlphi.sh at the top), then into the car"]
 
 
 # ---- collect ----

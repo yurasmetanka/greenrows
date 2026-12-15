@@ -48,6 +48,87 @@ same() {
     [ -n "$_sa" ] && [ "$_sa" = "$_sb" ]
 }
 
+# putl LINE: LINE and a newline, byte for byte (the unit's ksh: print -r; the test shells without it: printf)
+# putl LINE: LINE and a newline, byte for byte (pdksh: print -r; shells without print: a here-doc, which
+# expands $1 but never its content; echo would eat backslashes or a leading -n)
+if (print -r -- x) >/dev/null 2>&1; then putl() { print -r -- "$1"; }
+else putl() { cat <<GR_EOF
+$1
+GR_EOF
+}
+fi
+# put_over SRC DST: DST gets SRC's bytes: written next to DST (owner and mode kept), checked, synced, renamed over
+# it, checked again. DST is always the old or the new file, never half. 1 on failure (DST as before or new).
+put_over() {
+    _po=$2.greenrows-new
+    rm -f "$_po"
+    cp -p "$2" "$_po" && cat "$1" > "$_po" && same "$_po" "$1" && { sync 2>/dev/null; :; } &&
+        mv -f "$_po" "$2" && { sync 2>/dev/null; :; } && same "$2" "$1" && return 0
+    rm -f "$_po"
+    return 1
+}
+
+# ---- lsd.sh, the HMI's start script: greenrows' boot line goes right before the anchor line, an add-on's own
+# line (if it has one) right after it. Edited here on the unit, and checked before it goes in: the edited copy
+# must be lsd.sh plus exactly that line (size, one copy, and taking it out again gives lsd.sh back byte for byte).
+LSD=$APP/eso/hmi/lsd/lsd.sh
+LSD_ANCHOR='VMOPTIONS="$VMOPTIONS -Dde.audi.tghu.traceConfig=$BASE_DIR/lsd/traceConfig.properties"'
+LSD_LINE='[ "$RUN_MODE" != swdl ] && [ -x /mnt/app/greenrows/greenrows.sh ] && /mnt/app/greenrows/greenrows.sh boot </dev/null >/dev/null 2>&1 &'
+# count_lines FILE LINE: how many lines of FILE are exactly LINE
+count_lines() {
+    _cn=0
+    while IFS= read -r _cl || [ -n "$_cl" ]; do
+        [ "$_cl" = "$2" ] && _cn=$((_cn + 1))
+    done < "$1"
+    echo $_cn
+}
+# lsd_edit IN OUT MODE LINE: IN copied to OUT line by line; MODE before / after: LINE next to the anchor line,
+# drop: every LINE left out, keep: a plain copy
+lsd_edit() {
+    while IFS= read -r _el || [ -n "$_el" ]; do
+        if [ "$3" = drop ] && [ "$_el" = "$4" ]; then continue; fi
+        if [ "$3" = before ] && [ "$_el" = "$LSD_ANCHOR" ]; then putl "$4"; fi
+        putl "$_el"
+        if [ "$3" = after ] && [ "$_el" = "$LSD_ANCHOR" ]; then putl "$4"; fi
+    done < "$1" > "$2"
+}
+# lsd_put LINE before|after: LINE into lsd.sh next to the anchor (nothing to do when it is there). 1 with the
+# reason in GR_WHY when lsd.sh is not one it can edit (lsd.sh then unchanged). /mnt/app must be writable.
+lsd_put() {
+    GR_WHY=
+    [ -f "$LSD" ] || { GR_WHY="no lsd.sh"; return 1; }
+    [ "`count_lines "$LSD" "$1"`" = 0 ] || return 0
+    [ "`count_lines "$LSD" "$LSD_ANCHOR"`" = 1 ] ||
+        { GR_WHY="lsd.sh has not exactly one start line to put it next to (another software?)"; return 1; }
+    lsd_checked "$1" "$2" $((`size "$LSD"` + ${#1} + 1)) 1
+}
+# lsd_drop LINE: every LINE out of lsd.sh (nothing to do when there is none); 1 with GR_WHY as lsd_put
+lsd_drop() {
+    GR_WHY=
+    [ -f "$LSD" ] || return 0
+    _ln=`count_lines "$LSD" "$1"`
+    [ "$_ln" = 0 ] && return 0
+    lsd_checked "$1" drop $((`size "$LSD"` - _ln * (${#1} + 1))) 0
+}
+# lsd_checked LINE MODE SIZE COUNT: the edited copy in /tmp, checked (a plain copy is lsd.sh byte for byte, the
+# edit has SIZE bytes and COUNT copies of LINE, and an "add" taken out again is lsd.sh), then put over lsd.sh
+lsd_checked() {
+    _ln_new=${T}lsd.new
+    _ln_chk=${T}lsd.chk
+    rm -f "$_ln_new" "$_ln_chk"
+    if lsd_edit "$LSD" "$_ln_chk" keep "" && same "$_ln_chk" "$LSD" &&
+        lsd_edit "$LSD" "$_ln_new" "$2" "$1" && [ "`size "$_ln_new"`" = "$3" ] &&
+        [ "`count_lines "$_ln_new" "$1"`" = "$4" ] &&
+        { [ "$2" = drop ] || { lsd_edit "$_ln_new" "$_ln_chk" drop "$1" && same "$_ln_chk" "$LSD"; }; }; then
+        if put_over "$_ln_new" "$LSD"; then rm -f "$_ln_new" "$_ln_chk"; return 0; fi
+        GR_WHY="lsd.sh could not be written (it is the old or the new file, never half)"
+    else
+        GR_WHY="the edited lsd.sh did not check out (lsd.sh not changed)"
+    fi
+    rm -f "$_ln_new" "$_ln_chk"
+    return 1
+}
+
 # app_rw: /mnt/app writable (remounted when it is not); returns 1 with the reason in GR_WHY when it can't be
 app_rw() {
     GR_WHY=

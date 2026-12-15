@@ -10,9 +10,10 @@ rows run shell scripts on the unit. An SD card installs it. The user guide is `R
 | `unit/` | the core: `greenrows.sh` (the one entry point every row calls), `lib.sh` (helpers), `addon.sh` (add-on rows), `uninstall-lsd.sh` | the unit (MMX) |
 | `card/` | `dlphi.sh` (the card runner starts it), `install.sh` (install / upgrade), `rescue.sh` (add-on uninstall without the HMI) | the unit |
 | `modules/` | bundled modules: `telnet`, `drivelog` (switches), `audit`, `wifi` (actions) | the unit |
-| `greenrows/` | Python, stdlib only: `build.py` (card tree), `esd.py` (the page from module.conf), `lsd.py` (known lsd.sh files), `card.py` (prepare / collect), `__main__.py` (CLI) | the computer |
+| `greenrows/` | Python, stdlib only: `build.py` (card tree), `esd.py` (the page from module.conf), `card.py` (prepare / zip / collect), `__main__.py` (CLI) | the computer |
 | `examples/` | `hello-page`: a complete add-on (its own GEM page) | |
 | `tests/` | `fakeunit.py` (a fake MMX tree), `test_*.py`, `fixtures/demo` (an add-on with an lsd.sh line and a build hook), `expected_page.esd`, `GemPageCheck.java` | the computer |
+| `docs/screens/` | `render.py` draws the README pictures from the generated page and the fake unit's real output (`test_screens.py` keeps them current) | the computer |
 
 ## Rules
 
@@ -24,7 +25,8 @@ rows run shell scripts on the unit. An SD card installs it. The user guide is `R
    fake unit's root in tests. A literal `/mnt/...` write breaks the tests' isolation and is rejected.
 3. **Write safely.** `app_rw`, then write `X.part`, check it with `same`, `mv` it into place, then `app_ro`. Each
    change either completes or leaves the unit as it was. Writes go only to `/mnt/app/greenrows`, its page,
-   `lsd.sh` (only swapped for a prebuilt known file, never edited), the card, `/tmp/greenrows.*`, and what a module
+   `lsd.sh` (one line in or out, only through lib.sh's `lsd_put` / `lsd_drop`, which check the edit before
+   writing it), the card, `/tmp/greenrows.*`, and what a module
    is explicitly about (the Wi-Fi module's persistence key 2).
 4. **Never block the HMI start.** The boot hook is backgrounded and must never print, wait on the HMI or fail
    `lsd.sh`. Nothing may reboot, flash, `dd`, `chmod`/`chown` unit files (the installer's own fresh tree
@@ -51,6 +53,6 @@ manufacturer's.
 ## Don't
 
 - Don't add files copied off a unit (jars, `lsd.sh`, dumps, audits) to the repo. They are copyrighted and personal.
-  Builds take them as inputs (`--lsd`, a module's `build` hook).
+  A module that needs one takes it as an input in its `build` hook.
 - Don't add a Python dependency. The computer side is stdlib only, Python 3.10+.
 - Don't promise a feature works on units it was never run on. Say which unit it was tested on.

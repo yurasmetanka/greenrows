@@ -1,0 +1,27 @@
+name: release
+# A tag v* builds the card from the bundled modules and attaches greenrows-card.zip to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  card:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Shells and tools the fake unit uses
+        run: sudo apt-get update && sudo apt-get install -y dash ksh mksh gawk
+      - name: Tests
+        run: python3 -m unittest discover -s tests
+      - name: Card
+        run: |
+          python3 -m greenrows build
+          python3 -m greenrows zip --out greenrows-card.zip
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" greenrows-card.zip --title "$GITHUB_REF_NAME" --generate-notes

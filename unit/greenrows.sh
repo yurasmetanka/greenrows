@@ -16,10 +16,7 @@
 
 . "${0%/*}/lib.sh"
 ME=$GR/greenrows.sh
-LSD=$APP/eso/hmi/lsd/lsd.sh
 ESD=$APP/eso/hmi/engdefs/GreenRows.esd
-# the boot line (greenrows/lsd.py CORE_LINE; tests/test_install.py keeps them equal)
-LSD_LINE='[ "$RUN_MODE" != swdl ] && [ -x /mnt/app/greenrows/greenrows.sh ] && /mnt/app/greenrows/greenrows.sh boot </dev/null >/dev/null 2>&1 &'
 
 usage() {
     say "usage: greenrows.sh <module> off|on|once|install|uninstall|run, status, boot, card <mount>, uninstall"
@@ -59,11 +56,8 @@ mscript() {
     $SH "$GR/modules/$_ms_m/$_ms_s" "$@"
 }
 
-hook_installed() {
-    [ -f "$LSD" ] || return 1
-    while read -r _l; do [ "$_l" = "$LSD_LINE" ] && return 0; done < "$LSD"
-    return 1
-}
+# hook_installed: lsd.sh has the boot line (lib.sh LSD_LINE)
+hook_installed() { [ -f "$LSD" ] && [ "`count_lines "$LSD" "$LSD_LINE"`" != 0 ]; }
 
 set_switch() {
     _m=$1
