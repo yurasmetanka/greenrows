@@ -32,7 +32,9 @@ card is synced when it returns, so you can just pull it.
 ## 2. First insert: the install
 
 Start the MMI and wait about a minute after the screen comes on. Then put the card into either slot (SD2 if SD1
-holds your maps). Nothing shows on the screen. The unit's card runner starts the card's `dlphi.sh`, which checks
+holds your maps). A card in the other slot (maps, music) is fine and never touched: the unit runs nothing from it,
+and greenrows writes only to its own cards (those with a `GREENROWS/` folder). With a greenrows card in both
+slots, logs, audits and Wi-Fi backups go to the one in SD2. Nothing shows on the screen. The unit's card runner starts the card's `dlphi.sh`, which checks
 every file again on the unit (size + CRC-32), then installs:
 
 - `/mnt/app/greenrows/` (scripts, modules, add-on packages) and the page `/mnt/app/eso/hmi/engdefs/GreenRows.esd`,

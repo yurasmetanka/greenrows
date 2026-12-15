@@ -145,7 +145,7 @@ Every module script starts with `. "${0%/modules/*}/lib.sh"`.
 | `put_over SRC DST` | replace DST with SRC's content: written next to it, checked, synced, renamed, checked again |
 | `conf_val FILE KEY` | a `key=value` from a module.conf-style file |
 | `state_of MOD` | `off`, `on` or `once` |
-| `our_card M`, `log_card`, `card_rw M` | is the card at M a greenrows card; the first card with `MHS2_LOG/` (SD2 first); make one writable |
+| `our_card M`, `log_card`, `card_rw M` | is the card at M a greenrows card; the first of our cards with `MHS2_LOG/` (SD2 first); make one writable |
 | `pid_alive FILE` | the pid in FILE runs |
 | `u PATH` | the path without `$R`, for messages |
 

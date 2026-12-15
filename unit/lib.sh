@@ -223,10 +223,10 @@ state_words() {
 
 # our_card MOUNT: true when the card holds GREENROWS/ (a card `greenrows prepare` made)
 our_card() { [ -d "$1/GREENROWS" ]; }
-# log_card: the mount of the first card with MHS2_LOG/, SD2 before SD1 (empty when none)
+# log_card: the mount of the first of our cards with MHS2_LOG/, SD2 before SD1 (empty when none)
 log_card() {
     for _m in "$R/fs/sdb0" "$R/fs/sda0"; do
-        [ -d "$_m/MHS2_LOG" ] && { echo "$_m"; return 0; }
+        our_card "$_m" && [ -d "$_m/MHS2_LOG" ] && { echo "$_m"; return 0; }
     done
     return 1
 }

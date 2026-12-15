@@ -16,7 +16,9 @@ the hotspot password, or plug in your own scripts.
 - **Three states per switch.** *on* is saved on the unit and applied at every MMI start. *on till restart* is
   forgotten at the next restart. *off* undoes it now. Nothing is switched on by the install.
 - **One card does everything.** The first insert installs greenrows (or upgrades it, if the card is newer).
-  After that the card is where logs and backups go. It works in SD1 or SD2.
+  After that the card is where logs and backups go. It works in SD1 or SD2, next to a maps or music card in
+  the other slot: greenrows only ever writes to its own card (the one with a `GREENROWS/` folder). With a
+  greenrows card in both slots, logs, audits and backups go to the one in SD2.
 - **Modules are folders.** A module is a `module.conf` and a few shell scripts, and it gets its rows on the page
   without changes to the core. Drop yours into `local-modules/`, or point `--modules` at any folder.
 - **Careful by design.** Every file is checked (size + CRC-32) before and after it is copied. An install is refused
@@ -34,21 +36,16 @@ the hotspot password, or plug in your own scripts.
   [vag-coding.net: activate the hidden MMI menu](https://www.vag-coding.net/audi/q2-ga/q2-ga-activate-hidden-mmi-menu)
   and the [MIB wiki](https://mibwiki.latealways.dev/MHS2%20Delphi). On ours it opens by holding
   MENU + the right control button for a few seconds.
-- A FAT32 SD card. To build the card yourself or add modules: Python 3.10+ (macOS or Linux; nothing to install).
+- A FAT32 SD card. Only to add your own modules: Python 3.10+ (macOS or Linux; nothing to install).
 
 ## Quick start
 
 1. **Green menu on** (see above, once per car).
 2. **Make the card.** Download `greenrows-card.zip` from the
    [latest release](https://github.com/yurasmetanka/greenrows/releases/latest) and copy everything inside it onto an
-   empty FAT32 SD card, so `dlphi.sh` is at the top. Or build it yourself (Python 3.10+, nothing to install):
+   empty FAT32 SD card, so `dlphi.sh` is at the top.
 
-   ```sh
-   git clone https://github.com/yurasmetanka/greenrows && cd greenrows
-   python3 -m greenrows build && python3 -m greenrows prepare /Volumes/MYCARD
-   ```
-
-3. **Put it in the car.** MMI on, card into SD1 or SD2, wait a minute. Open the green menu: **GreenRows** is
+3. **Put it in the car.** MMI on, card into SD1 or SD2 (a maps card can stay in the other one), wait a minute. Open the green menu: **GreenRows** is
    there. Tap `greenrows: status` to see what's on.
 
 That one insert is the whole install: switches you set to *on (every boot)* stay on after restarts. Leave the
@@ -70,10 +67,12 @@ card in for logs and audits, or take it out. Every row, upgrading, uninstalling 
 
 Writing a switch, an action, or an add-on that installs files on the unit (even one that adds a line to `lsd.sh`)
 is explained in **[docs/modules.md](docs/modules.md)**. [`examples/hello-page`](examples/hello-page) is a
-complete add-on: a page of its own in the green menu. To build a card with it:
+complete add-on: a page of its own in the green menu. A card with your modules is built instead of downloaded:
 
 ```sh
-python3 -m greenrows build --modules examples/hello-page
+git clone https://github.com/yurasmetanka/greenrows && cd greenrows
+python3 -m greenrows build --modules examples/hello-page   # or your own folder; local-modules/ is always read
+python3 -m greenrows prepare /Volumes/MYCARD
 ```
 
 ## Using an AI coding agent?

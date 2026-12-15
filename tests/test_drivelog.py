@@ -81,6 +81,17 @@ class DriveLog(unittest.TestCase):
         self.assertRegex(r.stdout.splitlines()[-1], r"^drive log: on till restart - logging to /fs/sda0 run1")
         self.assertTrue(self.wait_for(lambda: self.ticks("sda0") >= 2))
 
+    def test_a_foreign_card_in_sd2_is_never_written(self):
+        # SD2: another card that happens to have an MHS2_LOG folder (no GREENROWS/); SD1: ours
+        fakeunit.insert_card(self.unit, "sdb0", dirs=("MHS2_LOG",))
+        fakeunit.insert_card(self.unit, "sda0")
+        r = self.gr("drivelog", "once")
+        self.assertRegex(r.stdout.splitlines()[-1], r"^drive log: on till restart - logging to /fs/sda0 run1")
+        self.assertTrue(self.wait_for(lambda: self.ticks("sda0") >= 2))
+        self.assertEqual(list((self.unit / "fs/sdb0/MHS2_LOG").iterdir()), [])
+        self.gr("drivelog", "off")
+        self.assertTrue(self.wait_for(self.no_logger))
+
     def test_no_card_says_so(self):
         r = self.gr("drivelog", "on")
         self.assertEqual(r.returncode, 0)
