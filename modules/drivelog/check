@@ -8,7 +8,7 @@ if pid_alive "${T}drivelog.pid"; then
     exit 0
 fi
 _c=`log_card`
-if [ -z "$_c" ]; then echo "not logging: no log card (MHS2_LOG/) in SD2 or SD1"; exit 0; fi
+if [ -z "$_c" ]; then echo "not logging: no log card (a greenrows card with MHS2_LOG/) in SD2 or SD1"; exit 0; fi
 if [ -f "$_c/MHS2_LOG/FULL" ]; then
     _f=
     read -r _f < "$_c/MHS2_LOG/FULL"

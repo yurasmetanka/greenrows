@@ -18,7 +18,8 @@ the hotspot password, or plug in your own scripts.
 - **One card does everything.** The first insert installs greenrows (or upgrades it, if the card is newer).
   After that the card is where logs and backups go. It works in SD1 or SD2, next to a maps or music card in
   the other slot: greenrows only ever writes to its own card (the one with a `GREENROWS/` folder). With a
-  greenrows card in both slots, logs, audits and backups go to the one in SD2.
+  greenrows card in both slots, logs, audits and backups go to the one in SD2 (a drive log already running keeps
+  its card until it ends).
 - **Modules are folders.** A module is a `module.conf` and a few shell scripts, and it gets its rows on the page
   without changes to the core. Drop yours into `local-modules/`, or point `--modules` at any folder.
 - **Careful by design.** Every file is checked (size + CRC-32) before and after it is copied. An install is refused

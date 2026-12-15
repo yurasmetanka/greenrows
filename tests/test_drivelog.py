@@ -83,7 +83,8 @@ class DriveLog(unittest.TestCase):
 
     def test_a_foreign_card_in_sd2_is_never_written(self):
         # SD2: another card that happens to have an MHS2_LOG folder (no GREENROWS/); SD1: ours
-        fakeunit.insert_card(self.unit, "sdb0", dirs=("MHS2_LOG",))
+        foreign = fakeunit.insert_card(self.unit, "sdb0", dirs=("MHS2_LOG",))
+        fakeunit.set_writable(foreign, True)   # even writable, it is not ours
         fakeunit.insert_card(self.unit, "sda0")
         r = self.gr("drivelog", "once")
         self.assertRegex(r.stdout.splitlines()[-1], r"^drive log: on till restart - logging to /fs/sda0 run1")
@@ -95,9 +96,9 @@ class DriveLog(unittest.TestCase):
     def test_no_card_says_so(self):
         r = self.gr("drivelog", "on")
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.splitlines()[-1], "drive log: on (every boot) - no log card (a card with MHS2_LOG/ in "
+        self.assertEqual(r.stdout.splitlines()[-1], "drive log: on (every boot) - no log card (a greenrows card with MHS2_LOG/ in "
                                                     "SD2 or SD1): starts when one goes in")
-        self.assertIn("drive log: on (every boot) - not logging: no log card (MHS2_LOG/) in SD2 or SD1",
+        self.assertIn("drive log: on (every boot) - not logging: no log card (a greenrows card with MHS2_LOG/) in SD2 or SD1",
                       self.gr("status").stdout.splitlines())
 
     def test_card_in_later_starts_logging(self):
@@ -114,7 +115,7 @@ class DriveLog(unittest.TestCase):
         keep = self.tmp / "mac"
         fakeunit.pull_card(self.unit, "sdb0", keep)
         self.assertTrue(self.wait_for(self.no_logger))
-        self.assertIn("drive log: on (every boot) - not logging: no log card (MHS2_LOG/) in SD2 or SD1",
+        self.assertIn("drive log: on (every boot) - not logging: no log card (a greenrows card with MHS2_LOG/) in SD2 or SD1",
                       self.gr("status").stdout.splitlines())
         card = self.unit / "fs/sdb0"
         shutil.copytree(keep, card)

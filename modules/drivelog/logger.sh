@@ -32,7 +32,7 @@ TOP=$CARD/MHS2_LOG
 ME=$$
 
 case "$CARD" in "$R"/fs/sd[ab]0) ;; *) note "drivelog: not a card mount: $CARD"; exit 2 ;; esac
-[ -d "$TOP" ] || exit 2
+[ -d "$TOP" ] && our_card "$CARD" || exit 2
 
 # one logger: the pid file is created exclusively; a stale one (its process gone) is replaced once
 take_pid() { ( set -C; echo "$ME" > "$PIDF" ) 2>/dev/null; }

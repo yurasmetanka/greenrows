@@ -31,6 +31,7 @@ else
   esac
   case "$SD" in *..*|*/dev/*) refuse ;; esac
 fi
+our_card "$SD" || refuse
 
 # one audit at a time: the pid file is created exclusively; a stale one (its process gone) is replaced once
 take_pid() { ( set -C; echo "$ME" > "$PIDF" ) 2>/dev/null; }

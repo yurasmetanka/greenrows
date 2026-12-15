@@ -7,7 +7,7 @@ PIDF=${T}drivelog.pid
 case "$1" in
     on|once)
         _card=`log_card`
-        [ -n "$_card" ] || { echo "no log card (a card with MHS2_LOG/ in SD2 or SD1): starts when one goes in"; exit 0; }
+        [ -n "$_card" ] || { echo "no log card (a greenrows card with MHS2_LOG/ in SD2 or SD1): starts when one goes in"; exit 0; }
         card_rw "$_card" || note "drivelog: mount -uw `u "$_card"` failed"
         rm -f "${T}drivelog.stop"
         if ! pid_alive "$PIDF"; then
