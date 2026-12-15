@@ -97,15 +97,18 @@ GR_EOF
     done
 }
 
-# the same build as installed: only a repair, and only when there is something to put back that can go back
-# (no log line, no remount otherwise: this runs at every insert of an installed card)
+# the same build as installed: only a repair, and only when there is something to put back that can go back,
+# at most once per MMI start (RAM flag), with this card's scripts the same as the unit's (no log line, no remount
+# otherwise: this runs at every insert of an installed card)
 UV=0
 [ -f "$GR/VERSION" ] && read -r UV < "$GR/VERSION"
 case "$UV" in ""|*[!0-9]*) UV=0 ;; esac
 CV=
 [ -f "$C/VERSION" ] && read -r CV < "$C/VERSION"
 if [ "$UV" != 0 ] && [ "$UV" = "$CV" ]; then
-    [ -f "$GR/GreenRows.esd" ] && [ -d "$LSDD" ] && [ -d "$ENGDEFS" ] && has_main_screen || exit 0
+    [ ! -f "${T}repair.tried" ] && [ -x "$WC" ] && [ -x "$GZ" ] && [ -x "$AWK" ] && [ -n "`crc32 "$GR/lib.sh"`" ] &&
+        same "$C/unit/lib.sh" "$GR/lib.sh" && same "$C/unit/GreenRows.esd" "$GR/GreenRows.esd" &&
+        [ -d "$LSDD" ] && [ -d "$ENGDEFS" ] && has_main_screen || exit 0
     _page=0
     same "$GR/GreenRows.esd" "$ESD" || _page=1
     _hook=0
@@ -113,6 +116,7 @@ if [ "$UV" != 0 ] && [ "$UV" = "$CV" ]; then
         [ "`count_lines "$LSD" "$LSD_ANCHOR"`" = 1 ] && ! anchor_continued && _hook=1
     [ $_page = 0 ] && [ $_hook = 0 ] && exit 0
     REPAIR=1
+    : > "${T}repair.tried"
     log "=== greenrows $UV repair from `u "$CARD"` (`date 2>/dev/null`): putting back:`[ $_page = 1 ] && echo ' the page'``[ $_hook = 1 ] && echo ' the boot line'`"
     app_rw || refuse "$GR_WHY"
     trap 'fail "interrupted"' INT HUP TERM

@@ -105,6 +105,10 @@ class Install(unittest.TestCase):
         p = self.unit / "fakestate/mount.log"
         return [ln for ln in (p.read_text() if p.exists() else "").splitlines() if ln.endswith("/mnt/app")]
 
+    def forget_repair(self) -> None:
+        """what an MMI restart does to the once-per-start repair flag (/tmp is RAM)"""
+        (self.unit / "tmp/greenrows.repair.tried").unlink(missing_ok=True)
+
     def drop_page(self) -> None:
         fakeunit.set_writable(self.unit / "mnt/app", True)
         (self.unit / "mnt/app/eso/hmi/engdefs/GreenRows.esd").unlink()
@@ -221,7 +225,8 @@ class Install(unittest.TestCase):
                 self.assertIn("DONE: greenrows 1 repaired; boot hook: installed", self.log())
                 self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), installed)
                 self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
-                # only the page gone: only the page comes back
+                # only the page gone (after another restart): only the page comes back
+                self.forget_repair()
                 self.drop_page()
                 self.insert(self.card())
                 self.dlphi(shell=sh)
@@ -247,6 +252,25 @@ class Install(unittest.TestCase):
         self.insert(self.card())   # a fresh copy of the card: no install.log on it
         self.dlphi()
         self.assertEqual((self.log(), self.mounts()), ("", mounts))
+
+    def test_a_repair_that_cannot_write_is_tried_once_per_mmi_start(self):
+        self.insert(self.card())
+        self.dlphi()
+        self.set_lsd(STOCK)
+        put(self.unit, "fakebin/mv", '#!/bin/sh\ncase "$3" in */lsd.sh) exit 1;; esac\nexec /bin/mv "$@"\n', exe=True)
+        self.insert(self.card())
+        self.dlphi()
+        self.assertIn("boot hook: not installed: lsd.sh could not be written", self.log())
+        mounts = self.mounts()
+        self.insert(self.card())
+        self.dlphi()
+        self.assertEqual((self.log(), self.mounts()), ("", mounts))   # not again before a restart
+        self.forget_repair()
+        (self.unit / "fakebin/mv").unlink()
+        self.insert(self.card())
+        self.dlphi()
+        self.assertIn("DONE: greenrows 1 repaired; boot hook: installed", self.log())
+        self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
 
     def test_an_upgrade_keeps_an_installed_addon_the_new_card_lacks(self):
         self.insert(self.card())
