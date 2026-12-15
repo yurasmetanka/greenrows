@@ -180,7 +180,8 @@ uninstall() {
         fi
     done
     app_rw || { say "FAILED: $GR_WHY"; exit 1; }
-    rm -f "$ESD"
+    rm -f "$ESD" "$GR/VERSION"   # VERSION first: a tree cut off half-deleted is never taken for an installed one
+    sync 2>/dev/null
     rm -rf "$GR"
     sync 2>/dev/null
     app_ro

@@ -31,12 +31,12 @@ LIB = ROOT / "unit/lib.sh"
 
 def shipped_scripts() -> list[Path]:
     out = []
-    for top in ("unit", "modules", "card"):
+    for top in ("unit", "modules", "card", "examples"):
         d = ROOT / top
         if not d.is_dir():
             continue
         for p in sorted(d.rglob("*")):
-            if p.is_file() and p.name != "module.conf" and "card-seed" not in p.parts:
+            if p.is_file() and p.name != "module.conf" and "card-seed" not in p.parts and p.suffix != ".esd":
                 out.append(p)
     return out
 

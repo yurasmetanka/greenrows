@@ -11,8 +11,8 @@ what you saw.
   [vag-coding.net](https://www.vag-coding.net/audi/q2-ga/q2-ga-activate-hidden-mmi-menu),
   [MIB wiki](https://mibwiki.latealways.dev/MHS2%20Delphi).
 - Its pages are `.esd` files in `/mnt/app/eso/hmi/engdefs/`, read when the menu opens. A file with
-  `screen <Name> main` adds an entry to the menu's first level. The installer refuses a unit with no
-  `screen ... main` anywhere, because that is not a layout it knows.
+  `screen <Name> main` adds an entry to the menu's first level. The installer refuses a unit where no
+  `.esd` defines that root screen (a line starting `screen main`), because that is not a layout it knows.
 - A `script` row with `value sys 1 0x0102 "<path> <args>"` opens GEM's console screen and runs the file as root
   with the arguments (key 0x0100 takes a path only). That is the only GEM element greenrows uses. GEM's own
   parser accepts the generated page with 0 errors (`tests/GemPageCheck.java`, run against the unit's

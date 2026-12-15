@@ -48,7 +48,6 @@ same() {
     [ -n "$_sa" ] && [ "$_sa" = "$_sb" ]
 }
 
-# putl LINE: LINE and a newline, byte for byte (the unit's ksh: print -r; the test shells without it: printf)
 # putl LINE: LINE and a newline, byte for byte (pdksh: print -r; shells without print: a here-doc, which
 # expands $1 but never its content; echo would eat backslashes or a leading -n)
 if (print -r -- x) >/dev/null 2>&1; then putl() { print -r -- "$1"; }
@@ -57,6 +56,16 @@ $1
 GR_EOF
 }
 fi
+# same_tree A B: every file under A is in B with the same bytes (subshells keep the loop variables apart)
+same_tree() {
+    for _st in "$1"/*; do
+        [ -e "$_st" ] || continue
+        if [ -d "$_st" ]; then ( same_tree "$_st" "$2/${_st##*/}" ) || return 1
+        else same "$_st" "$2/${_st##*/}" || return 1
+        fi
+    done
+    return 0
+}
 # put_over SRC DST: DST gets SRC's bytes: written next to DST (owner and mode kept), checked, synced, renamed over
 # it, checked again. DST is always the old or the new file, never half. 1 on failure (DST as before or new).
 put_over() {
@@ -100,7 +109,21 @@ lsd_put() {
     [ "`count_lines "$LSD" "$1"`" = 0 ] || return 0
     [ "`count_lines "$LSD" "$LSD_ANCHOR"`" = 1 ] ||
         { GR_WHY="lsd.sh has not exactly one start line to put it next to (another software?)"; return 1; }
+    anchor_continued && { GR_WHY="the line before lsd.sh's start line goes on with a backslash"; return 1; }
     lsd_checked "$1" "$2" $((`size "$LSD"` + ${#1} + 1)) 1
+}
+# anchor_continued: 0 when the line before the anchor ends with a backslash (a line put before the anchor would
+# then become part of it)
+anchor_continued() {
+    _ap=
+    while IFS= read -r _al || [ -n "$_al" ]; do
+        if [ "$_al" = "$LSD_ANCHOR" ]; then
+            case "$_ap" in *\\) return 0 ;; esac
+            return 1
+        fi
+        _ap=$_al
+    done < "$LSD"
+    return 1
 }
 # lsd_drop LINE: every LINE out of lsd.sh (nothing to do when there is none); 1 with GR_WHY as lsd_put
 lsd_drop() {

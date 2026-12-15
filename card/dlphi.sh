@@ -3,7 +3,8 @@
 # and /net/mmx/fs/sdb0/dlphi.sh (SD2) once per insertion, on the RCC. This:
 #   1. GREENROWS/uninstall-<module> on the card: uninstalls that add-on without the HMI (rescue.sh)
 #   2. installs or upgrades the greenrows on the MMX when its VERSION is missing or lower than the card's
-#      (VERSION = the card's build time),
+#      (VERSION = the card's build time); the same VERSION: install.sh puts back the page or boot line if a
+#      software update took them,
 #      unless GREENROWS/NO_INSTALL is on the card (written by "uninstall greenrows")
 #   3. tells greenrows a card came in (it makes our cards writable; switches with a card hook react)
 # Everything runs on the MMX (on -f mmx) with MMX paths (/fs/sdX0, /mnt/app). Docs: docs/install.md.
@@ -32,10 +33,11 @@ if [ ! -f "$D/GREENROWS/NO_INSTALL" ] && [ -f "$D/GREENROWS/VERSION" ]; then
   UV=0
   [ -f "$UNIT/VERSION" ] && read -r UV < "$UNIT/VERSION"
   case "$UV" in ""|*[!0-9]*) UV=0 ;; esac
-  # only a higher VERSION (the build time): a newer build upgrades, two cards in never swap back and forth
+  # a higher VERSION (the build time) upgrades, the same one repairs, a lower one never runs: two cards in never
+  # swap back and forth
   case "$CV:$UV" in
     *[!0-9:]*|:*) ;;
-    *) [ "$UV" -lt "$CV" ] && on -f mmx $SH "$CARD/GREENROWS/install.sh" ;;
+    *) [ "$UV" -le "$CV" ] && on -f mmx $SH "$CARD/GREENROWS/install.sh" ;;
   esac
 fi
 [ -f "$UNIT/greenrows.sh" ] && on -f mmx $SH "$MMXSB/greenrows.sh" card "$CARD"

@@ -106,7 +106,8 @@ does X" is a good first ask.
 greenrows changes files on your car's head unit. It is careful about it (see above), but it is unofficial
 software, used at your own risk, with no warranty. It never flashes firmware. It writes only to
 `/mnt/app/greenrows`, its page, one line in `lsd.sh` and the card, plus the hotspot setting when you use the
-Wi-Fi rows and whatever the add-ons you install do. Audits hold your VIN and serial numbers: don't publish them.
+Wi-Fi rows and whatever the add-ons you install do. Audits hold your VIN, serial numbers and copies of the unit's settings and databases (likely Wi-Fi and
+Bluetooth pairing data too): don't publish them.
 Not affiliated with or endorsed by Audi, Volkswagen, Harman or Delphi. All trademarks belong to their owners.
 
 ## License

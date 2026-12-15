@@ -149,6 +149,23 @@ class BuildCli(unittest.TestCase):
             self.assertLess(versions[0], versions[1])
             self.assertLess(versions[1], 2 ** 31 - 1)   # pdksh arithmetic on a 32-bit unit
 
+    def test_crlf_module_files_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = Path(tmp) / "win"
+            shutil.copytree(ROOT / "modules/telnet", m)
+            conf = m / "module.conf"
+            conf.write_bytes(conf.read_bytes().replace(b"\n", b"\r\n").replace(b"name=telnet", b"name=win"))
+            with self.assertRaisesRegex(build.BuildError, "CR \\(Windows\\) line ends"):
+                full_build(Path(tmp), 1, extra=(m,))
+
+    def test_a_brace_in_a_row_label_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = Path(tmp) / "br"
+            m.mkdir()
+            (m / "module.conf").write_text("name=br\nkind=action\nlabel=x\norder=1\nverbs=go\nrow.go=a } b\n")
+            with self.assertRaises(esd.EsdError):
+                esd.read_modules(Path(tmp))
+
     def test_two_modules_with_one_name_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             twin = Path(tmp) / "twin"

@@ -11,6 +11,9 @@
 #     is always the old or the new file; a byte-exact backup lsd.sh.greenrows-orig first. An lsd.sh it can't edit
 #     that way (another software train): greenrows installs without its boot line (switches then hold till
 #     restart only; status says so);
+#   - the same VERSION again: only repairs what a software update may have taken (the page, the boot line);
+#   - an add-on the old tree installed whose module this card doesn't carry keeps its module and package, so its
+#     row can still uninstall it;
 #   - VERSION is written last: a pull or power loss before that leaves no VERSION, so the next insert installs
 #     again, and a half-copied tree is never taken for an installed one.
 C=${0%/install.sh}
@@ -25,6 +28,7 @@ BACKUPL=$LSDD/lsd.sh.greenrows-orig
 NEWSB=$GR.new
 OLDSB=$GR.old
 SWAPPED=0
+REPAIR=0
 
 card_rw "$CARD" || true
 log() { say "$*"; echo "$*" >> "$LOGF" 2>/dev/null; }
@@ -32,7 +36,9 @@ refuse() { log "REFUSED: $*"; log "nothing was changed"; app_ro; exit 1; }
 fail() {
     log "FAILED: $*"
     rm -f "$ESD.part" "$BACKUPL.part" 2>/dev/null
-    if [ $SWAPPED = 0 ]; then
+    if [ $REPAIR = 1 ]; then
+        log "greenrows $UV stays installed; the next insert of this card tries again"
+    elif [ $SWAPPED = 0 ]; then
         rm -rf "$NEWSB"
         [ -d "$OLDSB" ] && [ ! -d "$GR" ] && mv "$OLDSB" "$GR"
         log "the unit is as before"
@@ -52,6 +58,39 @@ has_main_screen() {
     done
     return 1
 }
+# put_page / put_hook: steps 4 and 5, also the repair of a same-version insert
+put_page() {
+    cp "$GR/GreenRows.esd" "$ESD.part" && same "$ESD.part" "$GR/GreenRows.esd" && mv "$ESD.part" "$ESD" ||
+        fail "GreenRows.esd"
+}
+put_hook() {  # HOOK: what happened, for the log
+    HOOK=installed
+    [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] || return 0
+    cp -p "$LSD" "$BACKUPL.part" && same "$BACKUPL.part" "$LSD" && mv -f "$BACKUPL.part" "$BACKUPL" ||
+        fail "back up lsd.sh"
+    if ! lsd_put "$LSD_LINE" before; then
+        HOOK="not installed: $GR_WHY; switches hold till restart only"
+        [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] && rm -f "$BACKUPL"
+    fi
+}
+# keep_addons: add-ons the old tree installed and this card doesn't carry: their module and package into the new
+# tree (copied, checked), so "uninstall" still works for them and uninstall greenrows still waits for them
+keep_addons() {
+    [ -d "$GR/modules" ] || return 0
+    for _md in "$GR"/modules/*; do
+        _m=${_md##*/}
+        [ -f "$_md/module.conf" ] && [ ! -d "$NEWSB/modules/$_m" ] || continue
+        [ "`conf_val "$_md/module.conf" kind`" = addon ] || continue
+        case "`$SH "$_md/check" 2>/dev/null`" in installed*) ;; *) continue ;; esac
+        cp -R "$_md" "$NEWSB/modules/$_m" && same_tree "$_md" "$NEWSB/modules/$_m" || fail "keep add-on $_m"
+        _p=`conf_val "$_md/module.conf" pkg`
+        if [ -n "$_p" ] && [ -d "$GR/pkg/$_p" ] && [ ! -d "$NEWSB/pkg/$_p" ]; then
+            mkdir -p "$NEWSB/pkg" && cp -R "$GR/pkg/$_p" "$NEWSB/pkg/$_p" &&
+                same_tree "$GR/pkg/$_p" "$NEWSB/pkg/$_p" || fail "keep add-on $_m's package"
+        fi
+        log "kept add-on $_m: installed, not on this card (uninstall it from its row)"
+    done
+}
 
 log "=== greenrows install from `u "$CARD"` (`date 2>/dev/null`)"
 [ -x "$WC" ] && [ -x "$GZ" ] && [ -x "$AWK" ] || refuse "no wc, gzip or gawk under /mnt/app/armle to check files with"
@@ -70,7 +109,28 @@ case "$CB" in ""|*[!0-9a-f]*) refuse "card BUILD is missing or not a hex id" ;; 
 UV=0
 [ -f "$GR/VERSION" ] && read -r UV < "$GR/VERSION"
 case "$UV" in ""|*[!0-9]*) UV=0 ;; esac
-[ "$UV" -ge "$CV" ] && { log "DONE: greenrows $UV already installed (card has $CV), nothing to do"; exit 0; }
+if [ "$UV" -gt "$CV" ]; then log "DONE: greenrows $UV already installed (card has $CV), nothing to do"; exit 0; fi
+if [ "$UV" = "$CV" ]; then
+    # the same build: put back what a software update may have taken; nothing at all when both are there
+    [ -f "$GR/GreenRows.esd" ] || exit 0
+    _page=0
+    same "$GR/GreenRows.esd" "$ESD" || _page=1
+    _hook=0
+    [ -f "$LSD" ] && [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] && _hook=1
+    [ $_page = 0 ] && [ $_hook = 0 ] && exit 0
+    REPAIR=1
+    log "greenrows $UV is installed; putting back:`[ $_page = 1 ] && echo ' the page'``[ $_hook = 1 ] && echo ' the boot line'`"
+    app_rw || refuse "$GR_WHY"
+    trap 'fail "interrupted"' INT HUP TERM
+    [ $_page = 1 ] && put_page
+    HOOK=installed
+    [ $_hook = 1 ] && put_hook
+    sync 2>/dev/null
+    trap - INT HUP TERM
+    app_ro
+    log "DONE: greenrows $UV repaired; boot hook: $HOOK"
+    exit 0
+fi
 _n=0
 while read -r _crc _sz _rel; do
     case "$_rel" in ""|/*|*..*) refuse "MANIFEST has a bad path: $_rel" ;; esac
@@ -99,6 +159,7 @@ while read -r _crc _sz _rel; do
     mkdir -p "${_d%/*}" && cp "$C/unit/$_rel" "$_d.part" && [ "`crc32 "$_d.part"`" = "$_crc $_sz" ] &&
         mv "$_d.part" "$_d" || fail "copy $_rel"
 done < "$C/MANIFEST"
+keep_addons
 chmod -R 755 "$NEWSB" || fail "chmod"
 rm -f "$NEWSB/VERSION" "$NEWSB/BUILD"
 # 2. the saved switch states
@@ -116,18 +177,9 @@ mv "$NEWSB" "$GR" || fail "move the new tree in"
 SWAPPED=1
 rm -rf "$OLDSB"
 # 4. the green-menu page
-cp "$GR/GreenRows.esd" "$ESD.part" && same "$ESD.part" "$GR/GreenRows.esd" && mv "$ESD.part" "$ESD" ||
-    fail "GreenRows.esd"
+put_page
 # 5. the boot line in lsd.sh (lib.sh lsd_put; already there after an earlier install: nothing to do)
-HOOK=installed
-if [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ]; then
-    cp -p "$LSD" "$BACKUPL.part" && same "$BACKUPL.part" "$LSD" && mv -f "$BACKUPL.part" "$BACKUPL" ||
-        fail "back up lsd.sh"
-    if ! lsd_put "$LSD_LINE" before; then
-        HOOK="not installed: $GR_WHY; switches hold till restart only"
-        [ "`count_lines "$LSD" "$LSD_LINE"`" = 0 ] && rm -f "$BACKUPL"
-    fi
-fi
+put_hook
 # 6. BUILD, then VERSION last: the tree's data on flash first, so a VERSION never stands for half-written files
 sync 2>/dev/null
 echo "$CB" > "$GR/BUILD.part" && mv "$GR/BUILD.part" "$GR/BUILD" || fail "BUILD"

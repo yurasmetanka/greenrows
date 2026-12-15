@@ -83,7 +83,8 @@ the unit's RAM (`/tmp`), so a restart forgets it. Standby (car off and on) is no
 
 ### telnet
 
-`telnet: on till restart` lifts the unit's packet filter (`pfctl -d`), so telnet answers on the car's Wi-Fi hotspot
+`telnet: on till restart` switches the unit's packet filter off (`pfctl -d`: every port on every interface, not
+only telnet), so telnet answers on the car's Wi-Fi hotspot
 at **10.173.189.1** port 23. The stock filter allows telnet only from a USB-Ethernet adapter. Join the hotspot
 with a laptop or phone, then `telnet 10.173.189.1`. The login is `root` with a password that depends on the
 software train: see [unit-notes.md](unit-notes.md#telnet). `off` turns the filter back on, and a restart reloads
@@ -147,14 +148,15 @@ writes `collect-report.txt`. Exit 0 means no problems.
 
 ## 6. Uninstall, rescue, another car
 
-- **Uninstall:** uninstall any add-ons first, then the `uninstall greenrows` row. To install again later, run
-  `prepare` on the card (that removes `NO_INSTALL`).
+- **Uninstall:** uninstall any add-ons first, then the `uninstall greenrows` row. The uninstall writes
+  `GREENROWS/NO_INSTALL` on the cards that are in, so they don't put it straight back. To install again later
+  (or on another car), delete that file from the card, or run `prepare` on it (that removes it too).
 - **An add-on keeps the HMI from starting** (so no green menu): put an empty file
   `GREENROWS/uninstall-<module>` on the card (for example `GREENROWS/uninstall-hello`) and insert it. The card
   runner works without the HMI. It runs that add-on's own uninstall from the card's copy, writes
   `GREENROWS/rescue-<module>.log` and renames the marker to `uninstall-<module>.done`. Then restart the MMI.
   With the boot hook in and telnet *on*, telnet still opens too, because the hook runs before the HMI starts.
-- **Another car:** the same card works. The installer checks the unit (the green menu's layout, `lsd.sh`), and
+- **Another car:** the same card works (unless it carries `NO_INSTALL`, above). The installer checks the unit (the green menu's layout, `lsd.sh`), and
   each add-on checks its own requirements. What doesn't fit shows on `status` as `not for this unit: <why>`.
 
 ## 7. When something is off
@@ -165,5 +167,6 @@ writes `collect-report.txt`. Exit 0 means no problems.
   `no 'screen main'` means this green menu isn't laid out the way greenrows knows.
 - **A row says `not saved`:** `/mnt/app` could not be made writable. Nothing changed.
 - **`status` says `boot hook: not installed`:** `install.log` says why; see [The boot hook](#the-boot-hook).
+  After a software update of the unit, put the same card in again: it puts back the page and the boot line.
 - **The unit's log:** `/tmp/greenrows.log` (over telnet) has a line for everything greenrows did since the
   last restart.

@@ -115,6 +115,16 @@ def copy_module(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst, ignore=lambda d, names: [n for n in names if n in BUILD_ONLY or n.startswith("._")])
 
 
+def check_line_ends(unit: Path) -> None:
+    """The unit's shell reads CR as part of a word: module.conf files and scripts must have LF line ends."""
+    for p in sorted(unit.rglob("*")):
+        if not p.is_file():
+            continue
+        head = p.read_bytes()
+        if (p.name == "module.conf" or p.suffix == ".sh" or head.startswith(b"#!")) and b"\r" in head:
+            raise BuildError(f"{p.relative_to(unit)}: has CR (Windows) line ends; save it with LF line ends")
+
+
 def assemble(out: Path, modules: dict[str, Path], version: int, prebuilt: dict[str, Path] | None = None) -> Path:
     """The card tree at out/. prebuilt: module -> a package folder to use instead of running its build."""
     if out.exists() and any(out.iterdir()) and not (out / TOP / "VERSION").is_file():
@@ -161,6 +171,7 @@ def _assemble(out: Path, modules: dict[str, Path], version: int, prebuilt: dict[
         if seed.is_dir():
             shutil.copytree(seed, out, dirs_exist_ok=True,
                             ignore=lambda d, names: [n for n in names if n == ".DS_Store" or n.startswith("._")])
+    check_line_ends(unit)
     try:
         page = esd.render(esd.read_modules(unit / "modules"))
     except esd.EsdError as e:

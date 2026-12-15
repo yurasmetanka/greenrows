@@ -52,8 +52,8 @@ def read_modules(root: Path) -> list[dict[str, str]]:
             text = m.get(f"row.{verb}", "")
             if m["kind"] != "action" or not verb.isalpha() or verb != verb.lower():
                 raise EsdError(f"{conf}: verbs= are lower-case words, only for kind=action")
-            if not text or '"' in text or len(text) > MAX_LABEL or "{" in text:
-                raise EsdError(f"{conf}: row.{verb} must be 1..{MAX_LABEL} characters without a double quote")
+            if not text or '"' in text or len(text) > MAX_LABEL or "{" in text or "}" in text:
+                raise EsdError(f"{conf}: row.{verb} must be 1..{MAX_LABEL} characters without a double quote or brace")
         try:
             m["order"] = int(m.get("order", ""))
         except ValueError:

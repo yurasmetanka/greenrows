@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 import fakeunit  # noqa: E402
 from fakeunit import SHELLS, put, run_gr, run_sh  # noqa: E402
 from greenrows import build  # noqa: E402
-from test_addons import DEMO, card_build  # noqa: E402
+from test_addons import DEMO, HELLO, card_build  # noqa: E402
 
 SKIP = ("tmp", "fakestate", "fs")
 STOCK = fakeunit.STOCK_LSD
@@ -192,6 +192,59 @@ class Install(unittest.TestCase):
         r = self.dlphi()
         self.assertEqual(r.returncode, 0)
         self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), before)
+
+    def test_the_same_card_puts_back_a_page_and_boot_line_a_software_update_took(self):
+        self.insert(self.card())
+        self.dlphi()
+        run_gr(self.unit, ["telnet", "on"])
+        installed = fakeunit.snapshot(self.unit, skip=SKIP)
+        # a software update: stock lsd.sh, no page; greenrows' own tree and its saved switch stay
+        self.set_lsd(STOCK)
+        fakeunit.set_writable(self.unit / "mnt/app", True)
+        (self.unit / "mnt/app/eso/hmi/engdefs/GreenRows.esd").unlink()
+        fakeunit.set_writable(self.unit / "mnt/app", False)
+        self.insert(self.card())
+        self.dlphi()
+        self.assertIn("putting back: the page the boot line", self.log())
+        self.assertIn("DONE: greenrows 1 repaired; boot hook: installed", self.log())
+        self.assertEqual(fakeunit.snapshot(self.unit, skip=SKIP), installed)
+        self.assertEqual(self.lsd().read_text(), V["lsd.sh.gr"])
+
+    def test_an_upgrade_keeps_an_installed_addon_the_new_card_lacks(self):
+        self.insert(self.card())
+        self.dlphi()
+        self.assertEqual(run_gr(self.unit, ["demo", "install"]).returncode, 0)
+        (self.tmp / "c-nodemo").mkdir()
+        self.insert(card_build(self.tmp / "c-nodemo", 2, extra=(HELLO,)))
+        self.dlphi()
+        self.assertIn("kept add-on demo: installed, not on this card", self.log())
+        self.assertIn("DONE: greenrows 2 installed (was 1)", self.log())
+        self.assertTrue((self.sbdir() / "pkg/demo/demo.jar").is_file())
+        self.assertNotIn("demo add-on", (self.sbdir() / "GreenRows.esd").read_text())   # the page is the card's
+        r = run_gr(self.unit, ["uninstall"])
+        self.assertEqual(r.returncode, 1, r.stdout)   # still waits for the add-on
+        self.assertIn("demo add-on", r.stdout.splitlines()[-1])
+        self.assertEqual(run_gr(self.unit, ["demo", "uninstall"]).returncode, 0)
+        self.assertEqual(run_gr(self.unit, ["uninstall"]).returncode, 0)
+        self.assertEqual(self.lsd().read_text(), STOCK)
+        self.assertFalse((self.unit / "mnt/app/eso/hmi/lsd/jars/demo.jar").exists())
+        # an add-on that is not installed is not kept
+        self.fresh()
+        self.insert(self.card())
+        self.dlphi()
+        (self.tmp / "c-nodemo2").mkdir()
+        self.insert(card_build(self.tmp / "c-nodemo2", 2, extra=(HELLO,)))
+        self.dlphi()
+        self.assertFalse((self.sbdir() / "modules/demo").exists())
+
+    def test_a_start_line_after_a_continued_line_is_not_edited(self):
+        text = STOCK.replace(ANCHOR, "X=1 \\\n" + ANCHOR)
+        self.set_lsd(text)
+        self.insert(self.card())
+        self.dlphi()
+        self.assertIn("boot hook: not installed: the line before lsd.sh's start line goes on with a backslash",
+                      self.log())
+        self.assertEqual(self.lsd().read_text(), text)
 
     def test_damaged_card_is_refused_and_nothing_changes(self):
         before = fakeunit.snapshot(self.unit, skip=SKIP)
